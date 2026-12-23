@@ -74,6 +74,7 @@ assert_eq!(hits.len(), 1);
 - **`weak`** names are those the list itself calls weak, mostly nicknames. The default asks for them, too. **`most`** is 100: as many hits as that mean that there may be more.
 - **First letters** count: `S. Lavrenko`, `Lavrenko S.V.` find Sergey Viktorovich, somewhat lower. Leave titles out if you can: the usual ones count for little, others as a word of the name.
 - One word alone (`Ali`) finds only those whose whole name is about that. A family name alone may find nobody.
+- **A branch or a country behind the name** of a company does no harm: `Voronin Bank AG, Hamburg Branch`, `Voronin Bank (Germany)`. Other words added do.
 - **Countries** are understood by code (`DE`, `DEU`) or in English; what is not understood is no fact.
 - **In a text** names must be nearly whole, and a single word exactly right and of five letters or more. IMO numbers, SWIFT codes, wallets, addresses for e-mail and numbers of eight signs and more are found there, too. A text without words finds nobody and is no error.
 - **`mark()`** is made of kind, names, births, countries and numbers. A new remark, address or programme does not change it, but is a change in `changes_since` below. It stays the same in later versions of this crate.
@@ -139,11 +140,12 @@ And of ordinary people, how many would somebody have to look at? 4,000 names put
 
 These are the worst names there are; most people have rarer ones. A day of birth tells most of them apart at a glance.
 
+- With one letter wrong, left out, added or swapped at random, 92 of 100 persons were still found, 88 organisations, 62 ships. All words written as one are mostly not found.
 - Ships are renamed: give their IMO number.
 - What is missed is mostly another name altogether, a name translated instead of transcribed (a Chinese company by its English name), Chinese names read in Cantonese, and foreign names written in Chinese, Japanese or Korean (블라디미르 푸틴).
 - Files were read a second time by a program written apart, with another XML reader, and compared: names of the American Treasury, the European Union, the United Kingdom and the United Nations; days of birth of the first two; passports and IMO numbers of the American and the British list; who is still on the Swiss one. All were the same but for six American entries, whose travel documents this crate calls passports. `UsTrade` and `Canada` were not compared.
 
-All seven publishers in one index, 204,000 names: 4 seconds to read and make it on a laptop, 190 MB. A question takes 1 ms, one in a hundred 5 ms; a text of 20 words 7 ms; 4,000 names in 8 threads 0.9 seconds. The slowest text we could think of, 10,000 letters of common names in disorder, took 1.5 seconds, 10,000 Chinese characters of names in disorder 6 seconds; the slowest name 0.13 seconds. If strangers write the texts, ask for fewer letters at a time.
+All seven publishers in one index, 204,000 names: 4 to 5 seconds to read and make it on a laptop, 190 MB. A question takes 1 to 2 ms, one in a hundred 5 to 7 ms; a text of 20 words 6 to 8 ms; 4,000 names in 8 threads 1 to 2 seconds. The slowest text we could think of, 10,000 letters of common names in disorder, took 2 seconds, 10,000 Chinese characters of names in disorder 7 seconds; the slowest name 0.15 seconds. If strangers write the texts, ask for fewer letters at a time.
 
 ## Limits
 

@@ -135,6 +135,33 @@ fn titles_and_forms() {
 }
 
 #[test]
+fn places_behind_a_name() {
+    for name in [
+        "Voronin Bank (Germany)",
+        "Voronin Bank AG, Hamburg Branch",
+        "Voronin Bank AG (Zweigniederlassung Hamburg)",
+        "Voronin Bank Switzerland GmbH",
+    ] {
+        assert!(
+            score(name, "Voronin Bank") >= 90,
+            "{name}: {}",
+            score(name, "Voronin Bank")
+        );
+    }
+    assert_eq!(
+        score(
+            "Voronin Bank, Hamburg Branch",
+            "Voronin Bank, Hamburg Branch"
+        ),
+        100
+    );
+    // People are called so, too, and a country alone is nobody.
+    assert!(score("Michael Jordan", "Michael Voronin") < 80);
+    assert!(score("Germany", "Voronin Bank") == 0);
+    assert!(score("Bank of Germany", "Bank of Voronin") < 80);
+}
+
+#[test]
 fn scripts() {
     alike(&[
         ("Дмитрий Воронин", "Dmitri Voronin"),

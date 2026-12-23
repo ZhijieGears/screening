@@ -107,6 +107,30 @@ fn within(c: char) -> bool {
     )
 }
 
+/// The name without the branch behind it: of "Bank Voronin AG, Hamburg Branch" it is Bank Voronin AG.
+pub(crate) fn whole(name: &str) -> Option<&str> {
+    let (at, _) = name
+        .char_indices()
+        .rfind(|&(at, c)| at > 0 && matches!(c, ',' | '(' | '–'))?;
+    let (head, tail) = name.split_at(at);
+    let branch = tail.split(|c: char| !c.is_alphanumeric()).any(|w| {
+        let w = w.to_lowercase();
+        matches!(
+            w.as_str(),
+            "branch"
+                | "filiale"
+                | "zweigniederlassung"
+                | "niederlassung"
+                | "succursale"
+                | "sucursal"
+                | "филиал"
+        )
+    });
+    // More behind it than the place is part of the name.
+    let short = tail.split_whitespace().count() <= 5;
+    (branch && short && head.chars().any(char::is_alphanumeric)).then_some(head)
+}
+
 /// The words of a name.
 pub(crate) fn words(name: &str) -> Vec<Word> {
     let mut words = apart(name, MAX_WORDS);

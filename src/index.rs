@@ -5,8 +5,8 @@ use crate::error::Error;
 use crate::number;
 use crate::question::{Fact, Hit, Party, Rules};
 use crate::sound::{initial, sound};
-use crate::text::{MAX_WORDS, Word, all_words, words};
-use crate::weight::is_form;
+use crate::text::{MAX_WORDS, Word, all_words, whole, words};
+use crate::weight::{is_form, is_place};
 use crate::words::{FastMap, FastSet, Like, Words, fixed};
 
 /// Lists put in order for questions. It is only read: one for all threads, and a new one when a list has changed.
@@ -103,6 +103,8 @@ struct Asked {
     weights: Vec<f32>,
     /// How many letters each has; 0 for those that say little.
     letters: Vec<usize>,
+    /// How much of that is held against a name that does not have it.
+    missed: Vec<f32>,
     /// The first sign of the sound of each, and whether it is a letter alone.
     firsts: Vec<Option<(u8, bool)>>,
     /// How much it speaks against a name that a word asked for is not in it.
@@ -134,6 +136,8 @@ const NOT_THERE: f32 = 0.7;
 const UNLIKE: f32 = 2.0;
 /// How much of a word is not known if only its first letter is there.
 const INITIAL: f32 = 0.35;
+/// How much it counts that the name of a country is missing.
+const PLACE: f32 = 0.2;
 /// Words that must have been found together to say something: one rare word, or two common ones.
 const ENOUGH: f32 = 0.8;
 
@@ -256,7 +260,13 @@ impl Index {
         party.check()?;
         let mut found = Found::default();
         let mut seen = Seen::default();
-        for (n, name) in party.names.iter().enumerate() {
+        let names = party.names.iter().enumerate();
+        for (n, name) in names.flat_map(|(n, name)| {
+            [Some(name.as_str()), whole(name)]
+                .into_iter()
+                .flatten()
+                .map(move |name| (n, name))
+        }) {
             self.keep(
                 &self.asked(&words(name), NOT_THERE, &mut seen),
                 rules,
@@ -408,6 +418,16 @@ impl Index {
                 _ => w.text.len(),
             })
             .collect();
+        let missed = words
+            .iter()
+            .map(|w| {
+                if w.han.is_none() && is_place(&w.text) {
+                    PLACE
+                } else {
+                    1.0
+                }
+            })
+            .collect();
         let firsts = words
             .iter()
             .map(|w| {
@@ -462,6 +482,7 @@ impl Index {
             spans,
             weights,
             letters,
+            missed,
             firsts,
             there,
         }
@@ -473,15 +494,29 @@ impl Index {
         let within = asked.there == 0.0;
         let all: f32 = asked.weights.iter().sum();
         let mut passed = 0.0f32;
+        let mut against = 0.0f32;
+        // So much of what is missing does not count.
+        let free: f32 = asked
+            .weights
+            .iter()
+            .zip(&asked.missed)
+            .map(|(w, m)| w * (1.0 - m))
+            .sum();
         let Seen { sums, touched, .. } = seen;
         sums.resize(self.names.len(), (0.0, 0.0));
         for asking in &asked.spans {
             // A name that has none of the rarer words cannot be like enough any more.
             let rest = (all - passed).max(0.0);
             let open =
-                rest / (rest + asked.there * passed) >= least && (!within || rest >= ENOUGH / 2.0);
+                rest / (rest + asked.there * against) >= least && (!within || rest >= ENOUGH / 2.0);
             if asking.covers.count_ones() == 1 {
                 passed += asking.weight;
+                against += asking.weight
+                    * asked
+                        .missed
+                        .get(asking.covers.trailing_zeros() as usize)
+                        .copied()
+                        .unwrap_or(1.0);
             }
             let mut last = u32::MAX;
             for like in asking.like.iter() {
@@ -534,7 +569,7 @@ impl Index {
             let more = (named.weight - theirs).max(0.0)
                 * unasked(asked)
                 * if initials { INITIAL } else { 1.0 };
-            let missing = (all - sum)
+            let missing = (all - sum - free).max(0.0)
                 * asked.there
                 * if named.initials {
                     NOT_ASKED * INITIAL
@@ -652,7 +687,7 @@ impl Index {
                     there |= span.covers;
                     more += self.counts(span.word).max(weight) * INITIAL;
                 }
-                None => missing += weight,
+                None => missing += weight * asked.missed.get(i).copied().unwrap_or(1.0),
             }
         }
         more += self
