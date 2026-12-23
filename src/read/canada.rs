@@ -1,12 +1,12 @@
 //! The Consolidated Canadian Autonomous Sanctions List.
 
-use super::{Making, iso, join, xml};
+use super::{Making, fields, iso, join, xml};
 use crate::entry::{Entry, IdKind, Kind, List, Source};
 use crate::error::Error;
 
 pub(super) fn read(text: &str) -> Result<List, Error> {
     let mut making = Making::new(Source::Canada, None);
-    xml::records(text, &["record"], |node| {
+    let odd = xml::records(text, &["record"], fields::CANADA, |node| {
         // Each field has an English and a French name: ours is the English one.
         let said = |name: &str| {
             node.inside
@@ -52,6 +52,7 @@ pub(super) fn read(text: &str) -> Result<List, Error> {
         making.list.date = making.list.date.max(entry.since);
         making.add(entry)
     })?;
+    odd.iter().for_each(|name| making.unknown(name));
     making.done()
 }
 

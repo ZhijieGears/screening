@@ -6,7 +6,7 @@ use std::fmt;
 use serde::de::{DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde_json::Value;
 
-use super::{Making, iso, sort};
+use super::{Making, fields, iso, sort};
 use crate::entry::{Entry, IdKind, Kind, List, Source};
 use crate::error::Error;
 
@@ -118,6 +118,11 @@ fn entry(value: &Value, making: &mut Making) -> Result<(), Error> {
         since: iso(said("start_date")),
         ..Entry::default()
     };
+    for key in value.as_object().into_iter().flat_map(|o| o.keys()) {
+        if fields::TRADE.binary_search(&key.as_str()).is_err() {
+            making.unknown(key);
+        }
+    }
     entry.kind = match said("type") {
         "Individual" => Some(Kind::Person),
         "Entity" => Some(Kind::Organisation),

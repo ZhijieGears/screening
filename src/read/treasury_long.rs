@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use jiff::civil::Date;
 
-use super::{Making, sort, xml};
+use super::{Making, fields, sort, xml};
 use crate::entry::{Birth, Entry, IdKind, Kind, List, Source};
 use crate::error::Error;
 
@@ -38,7 +38,7 @@ pub(super) fn read(text: &str) -> Result<List, Error> {
         "DistinctParty",
         "SanctionsEntry",
     ];
-    xml::records(text, &wanted, |node| {
+    let odd = xml::records(text, &wanted, fields::TREASURY_LONG, |node| {
         let keep = |table: &mut Table| {
             table.insert(node.get("ID").to_owned(), node.text().to_owned());
         };
@@ -145,6 +145,7 @@ pub(super) fn read(text: &str) -> Result<List, Error> {
         }
         Ok(())
     })?;
+    odd.iter().for_each(|name| making.unknown(name));
     making.done()
 }
 

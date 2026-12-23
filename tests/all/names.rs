@@ -58,9 +58,79 @@ fn spelling() {
             "Shen Zhen Tian Long Electronics",
         ),
         ("Uthman Karimi", "Osman Karimi"),
+        ("Sergei Lawrow", "Sergey Lavrov"),
+        (
+            "Dmitri Wladimirowitsch Medwedew",
+            "Dmitry Vladimirovich Medvedev",
+        ),
         ("Jurij Sokolov", "Yuri Sokolov"),
         ("Katherine Osterfeld", "Kathrine Osterfeld"),
         ("Osterfeld Maschinenbau", "Osterfled Maschinenbau"),
+    ]);
+}
+
+#[test]
+fn first_letters() {
+    // Among many who are called so: a common name says less than the family's.
+    let letters = |i: usize| {
+        (0..4)
+            .map(|k| char::from(b"bdfgklmnprstvz"[((i * 31 + 7) >> (k * 2)) % 14]))
+            .flat_map(|c| [c, 'a'])
+            .collect::<String>()
+    };
+    let mut names: Vec<String> = (0..600)
+        .map(|i| format!("Sergey Viktorovich {}", letters(i)))
+        .collect();
+    names.push("Sergey Viktorovich Lavrenko".into());
+    let index = Index::new(vec![list(
+        &names.iter().map(String::as_str).collect::<Vec<_>>(),
+    )])
+    .unwrap();
+    for name in [
+        "S. Lavrenko",
+        "Lavrenko S.V.",
+        "Лавренко С.В.",
+        "Lavrenko S. V.",
+        "Sergey V. Lavrenko",
+        "Sergey Lavrenko",
+    ] {
+        let hits = index.check(&named(name), &Rules::default()).unwrap();
+        assert_eq!(
+            hits.iter().map(|h| h.entry.id.as_str()).collect::<Vec<_>>(),
+            ["600"],
+            "{name}"
+        );
+    }
+    assert!(
+        index
+            .check(
+                &named("T.P. Lavrenko"),
+                &Rules {
+                    least: 85,
+                    ..Rules::default()
+                }
+            )
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(score("I.B.M. Ferrox", "IBM Ferrox"), 100);
+}
+
+#[test]
+fn titles_and_forms() {
+    alike(&[
+        ("President Dmitri Voronin", "Dmitri Voronin"),
+        ("Herr Dmitri Voronin", "Voronin, Dmitri"),
+        ("Господин Дмитрий Воронин", "Dmitri Voronin"),
+        ("Motor Vessel Lodestar", "LODESTAR"),
+        ("M/V Lodestar", "Lodestar"),
+        ("MT Lodestar", "Lodestar"),
+        ("Открытое акционерное общество «Ферокс»", "Ferox"),
+        (
+            "Общество с ограниченной ответственностью «Ферокс»",
+            "OOO Ferox",
+        ),
+        ("天龙有限公司", "Tian Long Co., Ltd."),
     ]);
 }
 
@@ -69,6 +139,10 @@ fn scripts() {
     alike(&[
         ("Дмитрий Воронин", "Dmitri Voronin"),
         ("Γιώργος Παπαδόπουλος", "Giorgos Papadopoulos"),
+        ("محمد عمر", "Mohammed Omar"),
+        ("علي حسن", "Ali Hassan"),
+        ("فلاديمير بوتين", "Vladimir Putin"),
+        ("Βλαντίμιρ Πούτιν", "Vladimir Putin"),
         ("محمد حسن كريم", "Mohammad Hassan Karim"),
         ("عبد الستار عبد المنان", "Abdul Satar Abdul Manan"),
         ("박천산", "Pak Chon San"),
@@ -121,6 +195,8 @@ fn others_are_others() {
         ("Unit 100", "Unit 10"),
         ("Ahmed Hassan", "Ahmed Hussein Mahmoud"),
         ("李伟", "李明"),
+        ("X", "KSS"),
+        ("上海大众汽车有限公司", "Xin Yu LLC"),
     ] {
         assert!(score(a, b) < 80, "{a} | {b}: {}", score(a, b));
     }

@@ -54,7 +54,11 @@ impl Entry {
             crate::Kind::Aircraft => "aircraft",
         }));
         // Another order says nothing new.
-        let mut all: Vec<String> = self.names.iter().map(|n| format!("n{}", n.text)).collect();
+        let mut all: Vec<String> = self
+            .names
+            .iter()
+            .map(|n| format!("n{}", n.text.to_lowercase()))
+            .collect();
         all.extend(
             self.births
                 .iter()

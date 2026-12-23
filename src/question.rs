@@ -23,7 +23,7 @@ pub struct Rules {
     pub least: u8,
     /// Whether names count that the list itself calls weak.
     pub weak: bool,
-    /// So many hits at most, the likeliest.
+    /// So many hits at most, the likeliest. As many hits as this mean that there may be more.
     pub most: usize,
 }
 
@@ -92,10 +92,12 @@ const LONGEST: usize = 1000;
 
 impl Rules {
     pub(crate) fn check(&self) -> Result<(), Error> {
-        if (1..=100).contains(&self.least) {
-            Ok(())
-        } else {
-            Err(Error::BadInput("least"))
+        match self {
+            Self {
+                least: 0 | 101.., ..
+            } => Err(Error::BadInput("least")),
+            Self { most: 0, .. } => Err(Error::BadInput("most")),
+            _ => Ok(()),
         }
     }
 }
@@ -119,7 +121,7 @@ impl Party {
             || self
                 .ids
                 .iter()
-                .any(|(k, v)| !crate::number::keys(k.unwrap_or(IdKind::Other), v).is_empty())
+                .any(|(k, v)| !crate::number::asked(*k, v).is_empty())
         {
             Ok(())
         } else {

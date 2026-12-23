@@ -1,12 +1,13 @@
 use std::rc::Rc;
 
-use crate::entry::{Entry, IdKind, Kind, List, Source};
+use crate::entry::{Entry, Kind, List, Source};
 use crate::error::Error;
 use crate::number;
 use crate::question::{Fact, Hit, Party, Rules};
+use crate::sound::{initial, sound};
 use crate::text::{MAX_WORDS, Word, all_words, words};
 use crate::weight::is_form;
-use crate::words::{FastMap, Like, Words, fixed};
+use crate::words::{FastMap, FastSet, Like, Words, fixed};
 
 /// Lists put in order for questions. It is only read: one for all threads, and a new one when a list has changed.
 #[derive(Debug)]
@@ -33,6 +34,8 @@ struct Named {
     from: u32,
     spans: u16,
     words: u8,
+    /// One of its words is a letter alone, which may stand for any word.
+    initials: bool,
     /// What all its words count for together.
     weight: f32,
 }
@@ -61,13 +64,18 @@ fn joined(words: &[Word]) -> Vec<(Word, u32)> {
                     "al" | "el" | "ul" | "ur" | "ad" | "ar" | "as" | "at" | "az" | "an"
                 )
             };
-            let odd = some.iter().any(|w| {
-                !article(w) && (is_form(&w.text) || w.text.len() == 1 && w.han.is_none())
-                    || w.text.bytes().any(|b| b.is_ascii_digit())
-            });
+            // I. B. M. is IBM.
+            let letters = some
+                .iter()
+                .all(|w| w.text.len() == 1 && w.han.is_none() && w.text != "s");
+            let odd = !letters
+                && some.iter().any(|w| {
+                    !article(w) && (is_form(&w.text) || w.text.len() == 1 && w.han.is_none())
+                        || w.text.bytes().any(|b| b.is_ascii_digit())
+                });
             // Three only around an article: Abd al Rahman. Four Chinese characters are no one word.
             if odd
-                || long == 3 && !some.get(1).is_some_and(article)
+                || long == 3 && !letters && !some.get(1).is_some_and(article)
                 || some.iter().all(|w| w.han.is_some()) && long == 3
             {
                 continue;
@@ -95,6 +103,8 @@ struct Asked {
     weights: Vec<f32>,
     /// How many letters each has; 0 for those that say little.
     letters: Vec<usize>,
+    /// The first sign of the sound of each, and whether it is a letter alone.
+    firsts: Vec<Option<(u8, bool)>>,
     /// How much it speaks against a name that a word asked for is not in it.
     there: f32,
 }
@@ -122,11 +132,13 @@ type Found = FastMap<u32, (f32, Option<(u32, u32)>, Option<u32>)>;
 const NOT_ASKED: f32 = 0.35;
 const NOT_THERE: f32 = 0.7;
 const UNLIKE: f32 = 2.0;
+/// How much of a word is not known if only its first letter is there.
+const INITIAL: f32 = 0.35;
 /// Words that must have been found together to say something: one rare word, or two common ones.
 const ENOUGH: f32 = 0.8;
 
 impl Index {
-    /// Puts lists in order. Together they may have 2 million names.
+    /// Puts lists in order. Together they may have 2 million names. A list of your own must not have an id twice.
     pub fn new(lists: Vec<List>) -> Result<Self, Error> {
         let mut index = Self {
             lists,
@@ -139,7 +151,11 @@ impl Index {
             numbers: FastMap::default(),
         };
         for (l, list) in index.lists.iter().enumerate() {
+            let mut ids: FastSet<&str> = FastSet::default();
             for (e, entry) in list.entries.iter().enumerate() {
+                if !ids.insert(&entry.id) {
+                    return Err(Error::BadInput("id"));
+                }
                 let at = index.entries.len() as u32;
                 index.entries.push((l as u32, e as u32));
                 for (n, name) in entry.names.iter().enumerate() {
@@ -149,7 +165,11 @@ impl Index {
                     let words = words(&name.text);
                     let from = index.spans.len() as u32;
                     for (word, covers) in joined(&words) {
-                        let word = index.words.add(word, covers.count_ones() != 2);
+                        let word = index.words.add(
+                            word,
+                            covers.count_ones() != 2,
+                            covers.count_ones() > 1,
+                        );
                         if covers.count_ones() == 1 {
                             index.words.count(word);
                         }
@@ -162,6 +182,7 @@ impl Index {
                         from,
                         spans,
                         words: words.len() as u8,
+                        initials: words.iter().any(|w| w.text.len() == 1 && w.han.is_none()),
                         weight: 0.0,
                     });
                 }
@@ -245,7 +266,7 @@ impl Index {
             );
         }
         for (kind, value) in &party.ids {
-            for key in number::keys(kind.unwrap_or(IdKind::Other), value) {
+            for key in number::asked(*kind, value) {
                 for &(entry, which) in self.numbers.get(&key).into_iter().flatten() {
                     let there = self
                         .entry(entry)
@@ -269,19 +290,33 @@ impl Index {
         }
         let mut found = Found::default();
         let mut seen = Seen::default();
+        for key in number::in_text(text) {
+            for &(entry, which) in self.numbers.get(&key).into_iter().flatten() {
+                let kind = self
+                    .entry(entry)
+                    .and_then(|(_, e)| e.ids.get(which as usize))
+                    .map(|id| id.kind);
+                if kind.is_some_and(|k| number::tells(&key, k)) {
+                    found.entry(entry).or_insert((0.0, None, None)).2 = Some(which);
+                }
+            }
+        }
         let words = all_words(text);
+        let mut done: FastSet<&[Word]> = FastSet::default();
         // Pieces that overlap by half: a name of up to eight words is whole in one of them.
         for from in (0..words.len()).step_by(MAX_WORDS / 4) {
             let piece = words
                 .get(from..(from + MAX_WORDS / 2).min(words.len()))
                 .unwrap_or_default();
-            self.keep(
-                &self.asked(piece, 0.0, &mut seen),
-                rules,
-                0,
-                &mut found,
-                &mut seen,
-            );
+            if done.insert(piece) {
+                self.keep(
+                    &self.asked(piece, 0.0, &mut seen),
+                    rules,
+                    0,
+                    &mut found,
+                    &mut seen,
+                );
+            }
             if from + MAX_WORDS / 2 >= words.len() {
                 break;
             }
@@ -366,21 +401,35 @@ impl Index {
         let mut weights = vec![1.0f32; words.len()];
         let letters = words
             .iter()
-            .map(|w| if fixed(w).is_some() { 0 } else { w.text.len() })
+            // Two Chinese characters are in any text, three as in a name are not.
+            .map(|w| match (fixed(w), w.han) {
+                (Some(_), _) => 0,
+                (_, Some(_)) => 3,
+                _ => w.text.len(),
+            })
+            .collect();
+        let firsts = words
+            .iter()
+            .map(|w| {
+                Some((
+                    *sound(&w.text, w.bare).first()?,
+                    w.text.len() == 1 && w.han.is_none(),
+                ))
+            })
             .collect();
         let mut spans: Vec<Asking> = Vec::new();
         for (word, covers) in joined(words) {
+            let single = covers.count_ones() == 1;
             // In a text nobody is called "of", and words come again.
             let like = match seen.like.get(&word) {
                 Some(like) => Rc::clone(like),
                 None if there == 0.0 && fixed(&word).is_some() => Rc::default(),
                 None => {
-                    let like: Rc<[Like]> = self.words.like(&word).into();
+                    let like: Rc<[Like]> = self.words.like(&word, !single).into();
                     seen.like.insert(word.clone(), Rc::clone(&like));
                     like
                 }
             };
-            let single = covers.count_ones() == 1;
             let weight = if single {
                 // Muhammad, Mohamed and Mohammad are one word, and a common one.
                 let names: u32 = like
@@ -413,6 +462,7 @@ impl Index {
             spans,
             weights,
             letters,
+            firsts,
             there,
         }
     }
@@ -466,6 +516,7 @@ impl Index {
                 }
             }
         }
+        let initials = asked.firsts.iter().flatten().any(|(_, short)| *short);
         let mut found = Vec::new();
         for at in touched.drain(..) {
             let Some(sum) = sums.get_mut(at as usize) else {
@@ -473,16 +524,24 @@ impl Index {
             };
             let (sum, theirs) = std::mem::take(sum);
             let sum = sum.min(all);
-            if sum / (sum + asked.there * (all - sum)) < least || within && sum < ENOUGH / 2.0 {
+            if within && sum < ENOUGH / 2.0 {
                 continue;
             }
             let Some(named) = self.names.get(at as usize) else {
                 continue;
             };
-            // At least this much of the name was not asked for.
-            if sum / (sum + NOT_ASKED * (named.weight - theirs).max(0.0) * (ENOUGH / sum).max(1.0))
-                < least
-            {
+            // At least this much of the name was not asked for, or was and is not there.
+            let more = (named.weight - theirs).max(0.0)
+                * unasked(asked)
+                * if initials { INITIAL } else { 1.0 };
+            let missing = (all - sum)
+                * asked.there
+                * if named.initials {
+                    NOT_ASKED * INITIAL
+                } else {
+                    1.0
+                };
+            if sum / (sum + more.max(missing) * (ENOUGH / sum).max(1.0)) < least {
                 continue;
             }
             if !rules.weak
@@ -536,6 +595,14 @@ impl Index {
         }
     }
 
+    /// The words of a name, each by itself.
+    fn spans_of(&self, named: &Named) -> impl Iterator<Item = &Span> {
+        self.spans
+            .iter()
+            .skip(named.from as usize)
+            .take(usize::from(named.words))
+    }
+
     /// The score of these pairs, taken in this order.
     fn laid<'p>(
         &self,
@@ -564,31 +631,37 @@ impl Index {
         } else {
             u32::MAX
         };
-        let missing: f32 = asked
-            .weights
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| (among & !asked_for) >> i & 1 == 1)
-            .map(|(_, w)| w)
-            .sum();
+        let mut missing = 0.0f32;
         let mut more = 0.0f32;
-        for span in self
-            .spans
-            .iter()
-            .skip(named.from as usize)
-            .take(usize::from(named.words))
-        {
-            if there & span.covers == 0 {
-                more += self.counts(span.word);
+        for i in (0..asked.weights.len()).filter(|i| (among & !asked_for) >> i & 1 == 1) {
+            let weight = asked.weights.get(i).copied().unwrap_or(0.0);
+            // S. Lavrov: the first letter stands for the word. It says a little for him, and little is missing.
+            let first = asked.firsts.get(i).copied().flatten();
+            let theirs = self
+                .spans_of(named)
+                .filter(|s| there & s.covers == 0)
+                .find(|s| {
+                    let (Some((a, short)), Some((b, other))) = (first, self.words.first(s.word))
+                    else {
+                        return false;
+                    };
+                    short != other && initial(a, b)
+                });
+            match theirs {
+                Some(span) => {
+                    there |= span.covers;
+                    more += self.counts(span.word).max(weight) * INITIAL;
+                }
+                None => missing += weight,
             }
         }
+        more += self
+            .spans_of(named)
+            .filter(|s| there & s.covers == 0)
+            .map(|s| self.counts(s.word))
+            .sum::<f32>();
         // Where only common words are the same, what differs weighs the more. The same name is the same name.
-        let more = more
-            * if asked.there == 0.0 {
-                NOT_THERE
-            } else {
-                NOT_ASKED
-            };
+        let more = more * unasked(asked);
         let against = unlike + NOT_THERE * missing + more;
         let score = found / (found + against * (ENOUGH / found).max(1.0));
         if asked.there == 0.0 {
@@ -604,6 +677,15 @@ impl Index {
             }
         }
         score
+    }
+}
+
+/// How much it speaks against a name that a word of it was not asked for: more within a text, where any word may be.
+fn unasked(asked: &Asked) -> f32 {
+    if asked.there == 0.0 {
+        NOT_THERE
+    } else {
+        NOT_ASKED
     }
 }
 
@@ -626,13 +708,16 @@ fn facts(party: &Party, entry: &Entry) -> Vec<Fact> {
             days => Fact::OtherBirth(days),
         });
     }
-    if !party.countries.is_empty() && !entry.countries.is_empty() {
-        let same = party
-            .countries
-            .iter()
-            .filter_map(|c| crate::country::country(c))
-            .any(|c| entry.countries.contains(&c));
-        facts.push(if same {
+    // What is not understood is no other country.
+    let known = |c: &String| c.len() == 2;
+    let ours: Vec<String> = party
+        .countries
+        .iter()
+        .filter_map(|c| crate::country::country(c))
+        .filter(known)
+        .collect();
+    if !ours.is_empty() && entry.countries.iter().any(known) {
+        facts.push(if ours.iter().any(|c| entry.countries.contains(c)) {
             Fact::SameCountry
         } else {
             Fact::OtherCountry

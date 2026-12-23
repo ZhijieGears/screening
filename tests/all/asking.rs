@@ -81,6 +81,20 @@ fn what_speaks_for_and_against() {
     );
     assert_eq!(
         facts(Party {
+            countries: vec!["RUS".into()],
+            ..Party::default()
+        }),
+        [Fact::SameCountry]
+    );
+    assert_eq!(
+        facts(Party {
+            countries: vec!["Narnia".into()],
+            ..Party::default()
+        }),
+        []
+    );
+    assert_eq!(
+        facts(Party {
             kind: Some(Kind::Organisation),
             ..Party::default()
         }),
@@ -233,6 +247,76 @@ fn names_within_a_text() {
 }
 
 #[test]
+fn numbers_of_all_sorts() {
+    let sorts = [
+        (IdKind::Bic, "TESTRUMM", "TESTRUMMXXX", "TESTDEMM"),
+        (
+            IdKind::Wallet,
+            "TNiq9AXBp9EjUqhDhrwrfvAA8U3GUQZH81",
+            "TNiq9AXBp9EjUqhDhrwrfvAA8U3GUQZH81",
+            "tNiq9AXBp9EjUqhDhrwrfvAA8U3GUQZH81",
+        ),
+        (IdKind::Aircraft, "EP-XYZ", "ep xyz", "EP-XYA"),
+        (IdKind::Imo, "IMO 9999993", "9999993", "9999994"),
+        (
+            IdKind::Tax,
+            "INN 7700000001 / 770401001",
+            "7700000001",
+            "770401001",
+        ),
+        (
+            IdKind::Email,
+            "Some.Body@example.org",
+            "some.body@EXAMPLE.org",
+            "body@example.org",
+        ),
+    ];
+    for (kind, there, asked, other) in sorts {
+        let index = one(Entry {
+            ids: vec![Id {
+                kind,
+                value: there.into(),
+                country: None,
+            }],
+            ..voronin()
+        });
+        let ask = |kind, value: &str| {
+            index
+                .check(
+                    &Party {
+                        ids: vec![(kind, value.into())],
+                        ..named("Somebody Else")
+                    },
+                    &Rules::default(),
+                )
+                .unwrap()
+                .len()
+        };
+        assert_eq!(
+            (
+                ask(Some(kind), asked),
+                ask(Some(kind), other),
+                ask(None, other)
+            ),
+            (1, 0, 0),
+            "{kind:?}"
+        );
+        // Without a hyphen nobody knows that it is an aircraft.
+        assert_eq!(
+            ask(None, asked),
+            usize::from(kind != IdKind::Aircraft),
+            "{kind:?}"
+        );
+        let text = format!("bunkers, ref: {asked}, thank you");
+        assert_eq!(
+            index.check_text(&text, &Rules::default()).unwrap().len(),
+            usize::from(kind != IdKind::Aircraft),
+            "{kind:?}"
+        );
+    }
+}
+
+#[test]
 fn a_question_without_content_is_refused() {
     let index = one(voronin());
     let rules = Rules::default();
@@ -248,6 +332,15 @@ fn a_question_without_content_is_refused() {
         index.check(&named("A B"), &Rules { least: 0, ..rules }),
         Err(Error::BadInput("least"))
     );
+    assert_eq!(
+        index.check(&named("A B"), &Rules { most: 0, ..rules }),
+        Err(Error::BadInput("most"))
+    );
+    let twice = List {
+        entries: vec![voronin(), voronin()],
+        ..list(&[])
+    };
+    assert_eq!(Index::new(vec![twice]).unwrap_err(), Error::BadInput("id"));
     assert_eq!(
         index.check(
             &Party {
@@ -279,7 +372,7 @@ fn marks_and_changes() {
     other.births.pop();
     assert_ne!(a.mark(), other.mark());
     // Kept in databases: never another one for the same entry.
-    assert_eq!(a.mark(), 3_765_393_650_983_693_046);
+    assert_eq!(a.mark(), 11_544_555_056_626_726_934);
     let of = |e: &Entry| List {
         entries: vec![e.clone()],
         ..list(&[])

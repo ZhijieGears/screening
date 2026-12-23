@@ -1,12 +1,12 @@
 //! The consolidated list of financial sanctions of the European Union, `xmlFullSanctionsList_1_1`.
 
-use super::{Making, birth, iso, xml};
+use super::{Making, birth, fields, iso, xml};
 use crate::entry::{Birth, Entry, IdKind, Kind, List, Source};
 use crate::error::Error;
 
 pub(super) fn read(text: &str, root: &xml::Node) -> Result<List, Error> {
     let mut making = Making::new(Source::EuropeanUnion, iso(root.get("generationDate")));
-    xml::records(text, &["sanctionEntity"], |node| {
+    let odd = xml::records(text, &["sanctionEntity"], fields::UNION, |node| {
         let id = [node.get("euReferenceNumber"), node.get("logicalId")]
             .into_iter()
             .find(|s| !s.is_empty())
@@ -109,5 +109,6 @@ pub(super) fn read(text: &str, root: &xml::Node) -> Result<List, Error> {
             .for_each(|r| entry.remark("", r.text()));
         making.add(entry)
     })?;
+    odd.iter().for_each(|name| making.unknown(name));
     making.done()
 }

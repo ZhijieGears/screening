@@ -2,6 +2,7 @@
 
 mod canada;
 mod eu;
+mod fields;
 mod swiss;
 mod trade;
 mod treasury;

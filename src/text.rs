@@ -1,5 +1,7 @@
 //! A name taken apart: words in small Latin letters, whatever script they came in.
 
+use crate::weight::says_little;
+
 /// More words than this no name has: what is behind them is not looked at.
 pub(crate) const MAX_WORDS: usize = 32;
 
@@ -108,6 +110,13 @@ fn within(c: char) -> bool {
 /// The words of a name.
 pub(crate) fn words(name: &str) -> Vec<Word> {
     let mut words = apart(name, MAX_WORDS);
+    // The names of ships often begin so.
+    if let [motor, vessel, _, ..] = words.as_slice()
+        && motor.text == "motor"
+        && matches!(vessel.text.as_str(), "vessel" | "tanker" | "ship")
+    {
+        words.drain(..2);
+    }
     if name.contains('(') {
         // Daedong Credit Bank (DCB): the same once more.
         let firsts: String = words.iter().filter_map(|w| w.text.chars().next()).collect();
@@ -122,58 +131,150 @@ pub(crate) fn all_words(text: &str) -> Vec<Word> {
 }
 
 fn apart(name: &str, most: usize) -> Vec<Word> {
-    let mut found: Vec<Word> = Vec::new();
-    let mut run: Vec<char> = Vec::new();
-    let mut dotted = false;
-    let mut letters = name.chars().filter(|&c| !unseen(c)).peekable();
-    while let Some(c) = letters.next() {
-        if found.len() >= most {
+    let mut taking = Taking::default();
+    let seen: String = name.chars().filter(|&c| !unseen(c)).collect();
+    // Up to here it belongs to the form of a company.
+    let mut form = 0;
+    let mut letters = seen.char_indices().peekable();
+    while let Some((at, c)) = letters.next() {
+        if taking.found.len() >= most {
             break;
         }
-        if within(c) {
+        if within(c) || at < form {
             continue;
         }
         let kind = script(c);
+        let next = letters.peek().map(|(_, n)| *n);
         if matches!(kind, Script::Han | Script::Hangul) {
-            finish(&mut run, &mut found, &mut dotted, false);
-            let text = if kind == Script::Hangul {
-                korean(c)
-            } else {
-                small(c)
+            taking.finish(false);
+            let rest = seen.get(at..).unwrap_or_default();
+            let known = EASTERN.iter().find(|f| rest.starts_with(**f));
+            let text = match known {
+                Some(_) => "ltd".to_owned(),
+                None if kind == Script::Hangul => korean(c),
+                None => small(c),
             };
-            if !text.is_empty() {
-                found.push(Word {
-                    text,
-                    bare: false,
-                    han: (kind == Script::Han).then_some(c),
-                });
-            }
+            form = known.map_or(form, |f| at + f.len());
+            let han = (kind == Script::Han && known.is_none()).then_some(c);
+            taking.put(Word {
+                text,
+                bare: false,
+                han,
+            });
         } else if c.is_alphanumeric() {
-            run.push(c);
-        } else if c == '.' {
-            // S.A. is one word, and so is J.S.C; "Co.Ltd" are two.
-            let single = run.len() == 1;
-            finish(&mut run, &mut found, &mut dotted, single);
-        } else {
-            let more =
-                c == '&' && letters.peek().is_some_and(|n| !n.is_whitespace()) && !run.is_empty();
-            if !more {
-                finish(&mut run, &mut found, &mut dotted, false);
-            }
+            taking.run.push(c);
+        } else if c == '.'
+            || c == '/' && taking.run.len() == 1 && next.is_some_and(char::is_alphanumeric)
+        {
+            // S.A. is one word, and so are J.S.C and M/V; "Co.Ltd" are two.
+            taking.finish(taking.run.len() == 1);
+        } else if c != '&' || taking.run.is_empty() || next.is_none_or(char::is_whitespace) {
+            taking.finish(false);
         }
     }
-    if found.len() < most {
-        finish(&mut run, &mut found, &mut dotted, false);
+    taking.finish(false);
+    // S.V. Lavrov: no word but two initials, unless it is the form of a company.
+    let mut words = Vec::with_capacity(taking.found.len());
+    for (word, grown) in taking.found {
+        if grown && word.text.len() <= 3 && !says_little(&word.text) {
+            words.extend(word.text.chars().map(|c| Word {
+                text: c.to_string(),
+                bare: false,
+                han: None,
+            }));
+        } else {
+            words.push(word);
+        }
     }
-    found
+    words.truncate(most);
+    words
 }
 
-/// Ends a word. `single` letters with points between grow together.
-fn finish(run: &mut Vec<char>, found: &mut Vec<Word>, dotted: &mut bool, single: bool) {
-    if run.is_empty() {
-        *dotted = *dotted && single;
-        return;
+/// What a Greek letter and the next one stand for together.
+fn greek(run: &[char], at: usize) -> Option<char> {
+    Some(match (run.get(at)?, run.get(at + 1)?) {
+        ('ν' | 'Ν', 'τ' | 'Τ') => 'd',
+        ('μ' | 'Μ', 'π' | 'Π') => 'b',
+        ('γ' | 'Γ', 'κ' | 'Κ') => 'g',
+        _ => return None,
+    })
+}
+
+/// Forms of companies in Chinese, Japanese and Korean, the longer ones first.
+const EASTERN: [&str; 14] = [
+    "股份有限公司",
+    "有限责任公司",
+    "有限責任公司",
+    "有限公司",
+    "集团公司",
+    "集團公司",
+    "株式会社",
+    "有限会社",
+    "合同会社",
+    "주식회사",
+    "유한회사",
+    "公司",
+    "集团",
+    "集團",
+];
+
+/// Words being taken out of a name.
+#[derive(Default)]
+struct Taking {
+    run: Vec<char>,
+    /// Each word, and whether it grew from letters with points between.
+    found: Vec<(Word, bool)>,
+    /// The last one was a letter with a point behind.
+    dotted: bool,
+}
+
+impl Taking {
+    fn put(&mut self, word: Word) {
+        if !word.text.is_empty() {
+            self.found.push((word, false));
+        }
     }
+
+    /// Ends a word. `single` letters with points between grow together.
+    fn finish(&mut self, single: bool) {
+        if self.run.is_empty() {
+            self.dotted = self.dotted && single;
+            return;
+        }
+        let run = std::mem::take(&mut self.run);
+        let one = run.len() == 1;
+        let (text, bare) = latin(&run);
+        // The article is written together with its word: الستار. Not that of الله, which nobody parts.
+        let article = matches!(run.as_slice(), ['ا' | 'أ', 'ل', third, _, _, ..] if *third != 'ل');
+        match (self.found.last_mut(), text.strip_prefix("al")) {
+            (_, Some(rest)) if article => {
+                self.put(Word {
+                    text: "al".to_owned(),
+                    bare,
+                    han: None,
+                });
+                self.put(Word {
+                    text: rest.to_owned(),
+                    bare,
+                    han: None,
+                });
+            }
+            (Some((last, grown)), _) if self.dotted && one && !last.bare && last.han.is_none() => {
+                last.text.push_str(&text);
+                *grown = true;
+            }
+            _ => self.put(Word {
+                text,
+                bare,
+                han: None,
+            }),
+        }
+        self.dotted = single && one;
+    }
+}
+
+/// A word in small Latin letters, and whether its script leaves out the vowels.
+fn latin(run: &[char]) -> (String, bool) {
     let latin = run.iter().any(|&c| script(c) == Script::Latin);
     let alike = run.iter().any(|&c| script(c) == Script::Alike);
     let bare = run.iter().any(|&c| script(c) == Script::Bare);
@@ -196,6 +297,11 @@ fn finish(run: &mut Vec<char>, found: &mut Vec<Word>, dotted: &mut bool, single:
             _ if persian && matches!(c, 'ض' | 'ظ' | 'ذ') => text.push('z'),
             _ if persian && c == 'ث' => text.push('s'),
             // Three Hebrew letters are hard only at the beginning; another is a vowel, but not there.
+            // Omar, Ali, Abd: heard as some vowel at the beginning.
+            _ if i == 0 && c == 'ع' => text.push('a'),
+            // Greek writes d, b and g with two letters.
+            _ if greek(run, i).is_some() => text.push(greek(run, i).unwrap_or_default()),
+            _ if i > 0 && greek(run, i - 1).is_some() => {}
             _ if i == 0 && c == 'ב' => text.push('b'),
             _ if i == 0 && c == 'פ' => text.push('p'),
             _ if i == 0 && c == 'כ' => text.push('k'),
@@ -203,31 +309,7 @@ fn finish(run: &mut Vec<char>, found: &mut Vec<Word>, dotted: &mut bool, single:
             _ => text.push_str(&small(c)),
         }
     }
-    let one = run.len() == 1;
-    // The article is written together with its word: الستار. Not that of الله, which nobody parts.
-    let article = matches!(run.as_slice(), ['ا' | 'أ', 'ل', third, _, _, ..] if *third != 'ل');
-    run.clear();
-    if let (true, Some(rest)) = (article, text.strip_prefix("al")) {
-        found.push(Word {
-            text: "al".to_owned(),
-            bare,
-            han: None,
-        });
-        text = rest.to_owned();
-    }
-    if !text.is_empty() {
-        match found.last_mut() {
-            Some(last) if *dotted && one && !last.bare && last.han.is_none() => {
-                last.text.push_str(&text)
-            }
-            _ => found.push(Word {
-                text,
-                bare,
-                han: None,
-            }),
-        }
-    }
-    *dotted = single && one;
+    (text, bare)
 }
 
 /// A Korean syllable as names are written in passports and on lists: Pak, Chon, Yong.
@@ -281,7 +363,7 @@ mod tests {
                 .collect::<Vec<_>>()
                 .join(" ")
         };
-        assert_eq!(of("عبد الستار"), "bd al star");
+        assert_eq!(of("عبد الستار"), "abd al star");
         assert_eq!(of("الطاھر الله"), "al tahr allh");
         assert_eq!(of("박천산"), "pak chon san");
         assert_eq!(of("رضا رضی"), "rda rzy");
@@ -290,5 +372,15 @@ mod tests {
         assert_eq!(of("Daedong Credit Bank (DCB)"), "daedong credit bank");
         assert_eq!(of("(DCB)"), "dcb");
         assert_eq!(of("Co.Ltd S.A. AT&T"), "co ltd sa att");
+        assert_eq!(of("S.V. Lavrov"), "s v lavrov");
+        assert_eq!(of("Lavrov S. V."), "lavrov s v");
+        assert_eq!(of("M/V Ocean, Motor Vessel 7"), "mv ocean motor vessel 7");
+        assert_eq!(of("Motor Vessel Ocean"), "ocean");
+        assert_eq!(of("上海大众汽车有限公司"), "shang hai da zhong qi che ltd");
+        assert_eq!(of("Βλαντίμιρ Μπάρκας"), "vladimir barkas");
+        assert_eq!(
+            of("Открытое акционерное общество «Ферокс»"),
+            "otkrytoe aktsionernoe obshchestvo feroks"
+        );
     }
 }

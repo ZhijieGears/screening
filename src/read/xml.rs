@@ -84,13 +84,30 @@ pub(crate) fn root(text: &str) -> Option<Node> {
     }
 }
 
-/// Gives every element with one of these names, whole, as it ends.
+/// Gives every element with one of these names, whole, as it ends. Then tells the names of elements and attributes
+/// that are not among those `known`, each once: a publisher who calls something differently from now on would leave
+/// it out without anybody knowing.
 pub(crate) fn records(
     text: &str,
     wanted: &[&str],
+    known: &[&str],
     mut each: impl FnMut(&Node) -> Result<(), Error>,
-) -> Result<(), Error> {
+) -> Result<Vec<String>, Error> {
     let mut reader = Reader::from_str(text);
+    let mut odd: Vec<String> = Vec::new();
+    let mut check = |name: &str, attribute: bool| {
+        let found = if attribute {
+            known.binary_search_by(|k| {
+                k.strip_prefix('@')
+                    .map_or(std::cmp::Ordering::Greater, |k| k.cmp(name))
+            })
+        } else {
+            known.binary_search(&name)
+        };
+        if found.is_err() && odd.len() < 100 && !odd.iter().any(|o| o == name) {
+            odd.push(name.to_owned());
+        }
+    };
     // Elements that are open: those outside of a record only by number.
     let mut outside = 0usize;
     let mut stack: Vec<Node> = Vec::new();
@@ -107,6 +124,12 @@ pub(crate) fn records(
                     return Err(Error::Damaged(at));
                 }
                 seen = true;
+                check(tag.local_name().as_ref(), false);
+                for one in tag.attributes().flatten() {
+                    if !one.key.as_ref().starts_with("xmlns") {
+                        check(one.key.local_name().as_ref(), true);
+                    }
+                }
                 if stack.is_empty() && !wanted.contains(&tag.local_name().as_ref()) {
                     outside += usize::from(!empty);
                 } else {
@@ -122,12 +145,16 @@ pub(crate) fn records(
                 outside = outside.checked_sub(1).ok_or(Error::Damaged(at))?
             }
             Event::End(_) => ends = true,
-            Event::Text(ref part) => {
-                if let Some(open) = stack.last_mut() {
-                    open.text
-                        .push_str(&part.xml_content(XmlVersion::Implicit1_0));
+            Event::Text(ref part) => match stack.last_mut() {
+                Some(open) => open
+                    .text
+                    .push_str(&part.xml_content(XmlVersion::Implicit1_0)),
+                // Something behind the end, or before the beginning.
+                None if outside == 0 && !part.as_ref().trim().is_empty() => {
+                    return Err(Error::Damaged(at));
                 }
-            }
+                None => {}
+            },
             Event::CData(ref part) => {
                 if let Some(open) = stack.last_mut() {
                     open.text.push_str(part.as_ref());
@@ -148,7 +175,7 @@ pub(crate) fn records(
             }
             // Nothing may be declared, let alone fetched.
             Event::DocType(_) => return Err(Error::Damaged(at)),
-            Event::Eof if outside == 0 && stack.is_empty() && seen => return Ok(()),
+            Event::Eof if outside == 0 && stack.is_empty() && seen => return Ok(odd),
             Event::Eof => return Err(Error::Damaged(at)),
             Event::Decl(_) | Event::PI(_) | Event::Comment(_) => {}
         }

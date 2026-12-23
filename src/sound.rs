@@ -121,6 +121,11 @@ fn change(a: u8, b: u8) -> f32 {
     }
 }
 
+/// Whether a word that begins with the one may be meant by an initial that sounds like the other.
+pub(crate) fn initial(a: u8, b: u8) -> bool {
+    change(a, b) <= 0.25
+}
+
 /// What it costs to leave a sign out. `bare`: the other word came without short vowels.
 fn leave(c: u8, before: Option<u8>, bare: bool) -> f32 {
     match c {
@@ -205,6 +210,16 @@ impl Measure {
                     {
                         0.15
                     }
+                    // Arabic has no p, v and g of its own.
+                    cost if cost > 0.2
+                        && mixed
+                        && matches!(
+                            (x.min(y), x.max(y)),
+                            (b'b', b'p') | (b'f', b'v') | (b'g', b'j') | (b'g', b'k')
+                        ) =>
+                    {
+                        0.2
+                    }
                     cost => cost,
                 };
                 let mut cost = (self.rows[r][i] + turn)
@@ -224,32 +239,58 @@ impl Measure {
             }
         }
         let cost = self.rows[m][n];
-        let long = if mixed { n.min(m) } else { n.max(m) };
+        let long = if mixed {
+            (n + m) as f32 / 2.0
+        } else {
+            n.max(m) as f32
+        };
         // The first letter is seldom the one that is wrong.
         let first = if change(self.word[0], other[0]) > 0.45 {
             0.15
         } else {
             0.0
         };
-        (1.0 - (cost + first) / long as f32).clamp(0.0, 0.99)
+        (1.0 - (cost + first) / long).clamp(0.0, 0.99)
     }
 }
 
-/// What is left of a word when all that differs between spellings is gone. Words that may be the same have the
-/// same bones, or bones of which one is missing.
-///
-/// `other` gives them for the other way to read letters that have two: `j` as in Jurij, `th` and `dh` as s, `w` as u.
-/// It is `None` if there are none of these.
-pub(crate) fn bones(sound: &[u8], other: bool) -> Option<Vec<u8>> {
+/// How the letters are read that have two readings: `w`, `j` as in Jurij, `th` and `dh`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reading {
+    /// w is a consonant at the beginning only, j is as in John.
+    Usual,
+    /// w is u, j is i, th and dh are s.
+    Soft,
+    /// Every w is v: Lawrow.
+    German,
+}
+
+/// What is left of a word when all that differs between spellings is gone, once for each way to read it. Words that
+/// may be the same have the same bones, or bones of which one is missing.
+pub(crate) fn bones(sound: &[u8]) -> impl Iterator<Item = Vec<u8>> {
+    let soft =
+        sound.iter().any(|c| matches!(c, b'j' | b'T' | b'D')) || sound.first() == Some(&b'w');
+    let german = sound.iter().skip(1).any(|&c| c == b'w');
+    let readings = [
+        Some(Reading::Usual),
+        soft.then_some(Reading::Soft),
+        german.then_some(Reading::German),
+    ];
+    readings
+        .into_iter()
+        .flatten()
+        .map(|reading| read(sound, reading))
+}
+
+fn read(sound: &[u8], reading: Reading) -> Vec<u8> {
+    let soft = reading == Reading::Soft;
     let mut bones: Vec<u8> = Vec::with_capacity(8);
-    let mut two = false;
     for (i, &c) in sound.iter().enumerate() {
-        two = two || matches!(c, b'j' | b'T' | b'D') || c == b'w' && i == 0;
         let bone = match c {
             b'a' | b'e' | b'i' | b'o' | b'u' | b'y' | b'h' => continue,
-            b'w' if i > 0 || other => continue,
-            b'j' if other => continue,
-            b'T' | b'D' if other => b's',
+            b'w' if soft || i > 0 && reading != Reading::German => continue,
+            b'j' if soft => continue,
+            b'T' | b'D' if soft => b's',
             b'b' | b'p' => b'b',
             b'f' | b'v' | b'w' => b'f',
             b'd' | b't' | b'T' | b'D' => b't',
@@ -262,5 +303,5 @@ pub(crate) fn bones(sound: &[u8], other: bool) -> Option<Vec<u8>> {
             bones.push(bone);
         }
     }
-    (two || !other).then_some(bones)
+    bones
 }

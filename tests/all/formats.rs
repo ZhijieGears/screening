@@ -52,8 +52,8 @@ const SWISS: &str = r#"<?xml version="1.0" encoding="UTF-8"?><swiss-sanctions-li
 <target ssid="300"><sanctions-set-id>2</sanctions-set-id><object object-type="vessel"><identity ssid="301" main="true"><name ssid="302" name-type="primary-name" quality="good"><name-part ssid="303" order="1" name-part-type="whole-name"><value>Made Up</value></name-part></name></identity><other-information ssid="304">IMO Number: 9999993</other-information></object><modification modification-type="listed" effective-date="2020-05-06"/></target>
 <place ssid="900"><location>Hamburg</location><country iso-code="DE">Germany</country></place></swiss-sanctions-list>"#;
 
-const CANADA: &str = r#"<?xml version="1.0" encoding="UTF-8"?><data-set><record><Country>Testland / Testlande</Country><LastName>Voronin</LastName><GivenName>Dmitri</GivenName><DateOfBirthOrShipBuildDate>1971-04-02 or 1970</DateOfBirthOrShipBuildDate><Schedule>1, Part 1</Schedule><Item>7</Item><DateOfListing>2020-05-06</DateOfListing><Aliases>Russian: Дмитрий Воронин, Dima</Aliases></record>
-<record><Country>Testland / Testlande</Country><EntityOrShip>Made Up</EntityOrShip><ShipIMONumber>9999993</ShipIMONumber><Schedule>2</Schedule><Item>1</Item><DateOfListing>2021-01-01</DateOfListing><Aliases>Delo Co., Ltd.</Aliases></record></data-set>"#;
+const CANADA: &str = r#"<?xml version="1.0" encoding="UTF-8"?><data-set><record><Country-Pays>Testland / Testlande</Country-Pays><LastName-NomDeFamille>Voronin</LastName-NomDeFamille><GivenName-Prenom>Dmitri</GivenName-Prenom><DateOfBirthOrShipBuildDate-DateDeNaissanceOuDateDeConstructionDuNavire>1971-04-02 or 1970</DateOfBirthOrShipBuildDate-DateDeNaissanceOuDateDeConstructionDuNavire><Schedule-Annexe>1, Part 1</Schedule-Annexe><Item-NumeroDarticle>7</Item-NumeroDarticle><DateOfListing-DateDinscription>2020-05-06</DateOfListing-DateDinscription><Aliases-Alias>Russian: Дмитрий Воронин, Dima</Aliases-Alias></record>
+<record><Country-Pays>Testland / Testlande</Country-Pays><EntityOrShip-EntiteOuNavire>Made Up</EntityOrShip-EntiteOuNavire><ShipIMONumber-NumeroOMIDuNavire>9999993</ShipIMONumber-NumeroOMIDuNavire><Schedule-Annexe>2</Schedule-Annexe><Item-NumeroDarticle>1</Item-NumeroDarticle><DateOfListing-DateDinscription>2021-01-01</DateOfListing-DateDinscription><Aliases-Alias>Delo Co., Ltd.</Aliases-Alias></record></data-set>"#;
 
 const TRADE: &str = r#"{"search_performed_at":"x","total":2,"sources":[{"a":1}],"results":[{"id":"a1","source":"Test List","type":"Individual","name":"VORONIN, Dmitri","alt_names":["DIMA"],"programs":["TEST"],"addresses":[{"address":"1 Test Street","city":"Hamburg","country":"DE"}],"ids":[{"type":"Passport","number":"AB1234567","country":"RU"}],"dates_of_birth":["1971-04-02","1970 to 1972"],"nationalities":["RU"],"citizenships":null,"remarks":"Made up."},
 {"id":"a2","source":"Test List","type":null,"name":"Made Up Trading, Ltd.","alt_names":null,"start_date":"2020-05-06"}]}"#;
@@ -243,6 +243,30 @@ fn what_is_refused() {
     assert_eq!(
         List::read(&vec![b' '; 600_000_001]),
         Err(Error::TooLarge("file"))
+    );
+}
+
+#[test]
+fn a_new_name_for_a_field_is_told() {
+    let unknown = |text: String| List::read(text.as_bytes()).unwrap().unknown;
+    assert_eq!(
+        unknown(NATIONS.replace("INDIVIDUAL_DOCUMENT", "DOCUMENT")),
+        ["DOCUMENT"]
+    );
+    assert_eq!(
+        unknown(NATIONS.replace("INDIVIDUAL>", "PERSON>")),
+        ["PERSON"]
+    );
+    assert_eq!(unknown(UNION.replace("function=", "duty=")), ["duty"]);
+    assert_eq!(
+        unknown(TRADE.replace("nationalities", "nations")),
+        ["nations"]
+    );
+    assert_eq!(
+        List::read(format!("{NATIONS} more").as_bytes())
+            .unwrap_err()
+            .code(),
+        "damaged"
     );
 }
 

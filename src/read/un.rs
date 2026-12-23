@@ -1,12 +1,12 @@
 //! The consolidated list of the Security Council.
 
-use super::{Making, birth, iso, join, sort, xml};
+use super::{Making, birth, fields, iso, join, sort, xml};
 use crate::entry::{Entry, IdKind, Kind, List, Source};
 use crate::error::Error;
 
 pub(super) fn read(text: &str, root: &xml::Node) -> Result<List, Error> {
     let mut making = Making::new(Source::UnitedNations, iso(root.get("dateGenerated")));
-    xml::records(text, &["INDIVIDUAL", "ENTITY"], |node| {
+    let odd = xml::records(text, &["INDIVIDUAL", "ENTITY"], fields::NATIONS, |node| {
         let person = node.name == "INDIVIDUAL";
         let kind = if person {
             Kind::Person
@@ -110,5 +110,6 @@ pub(super) fn read(text: &str, root: &xml::Node) -> Result<List, Error> {
         entry.remark("", node.said("COMMENTS1"));
         making.add(entry)
     })?;
+    odd.iter().for_each(|name| making.unknown(name));
     making.done()
 }
