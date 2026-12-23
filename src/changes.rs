@@ -18,7 +18,8 @@ pub struct Changes {
 impl List {
     /// What is different from the list before, in the order of the lists.
     pub fn changes_since(&self, before: &Self) -> Changes {
-        let mut old: HashMap<&str, &Entry> = before.entries.iter().map(|e| (e.id.as_str(), e)).collect();
+        let mut old: HashMap<&str, &Entry> =
+            before.entries.iter().map(|e| (e.id.as_str(), e)).collect();
         let mut changes = Changes::default();
         for entry in &self.entries {
             match old.remove(entry.id.as_str()) {
@@ -27,7 +28,12 @@ impl List {
                 Some(_) => {}
             }
         }
-        changes.removed = before.entries.iter().filter(|e| old.contains_key(e.id.as_str())).map(|e| e.id.clone()).collect();
+        changes.removed = before
+            .entries
+            .iter()
+            .filter(|e| old.contains_key(e.id.as_str()))
+            .map(|e| e.id.clone())
+            .collect();
         changes
     }
 }
@@ -49,7 +55,11 @@ impl Entry {
         }));
         // Another order says nothing new.
         let mut all: Vec<String> = self.names.iter().map(|n| format!("n{}", n.text)).collect();
-        all.extend(self.births.iter().map(|b| format!("b{} {} {}", b.from, b.to, b.about)));
+        all.extend(
+            self.births
+                .iter()
+                .map(|b| format!("b{} {} {}", b.from, b.to, b.about)),
+        );
         all.extend(self.countries.iter().map(|c| format!("c{c}")));
         all.extend(self.ids.iter().map(|i| format!("i{}", i.value)));
         all.sort_unstable();

@@ -58,8 +58,17 @@ struct Making {
 
 impl Making {
     fn new(source: Source, date: Option<Date>) -> Self {
-        let list = List { source, date, entries: Vec::new(), unknown: Vec::new() };
-        Self { list, ids: HashSet::new(), unknown: HashSet::new() }
+        let list = List {
+            source,
+            date,
+            entries: Vec::new(),
+            unknown: Vec::new(),
+        };
+        Self {
+            list,
+            ids: HashSet::new(),
+            unknown: HashSet::new(),
+        }
     }
 
     /// Something in the file nobody told us about, once.
@@ -83,7 +92,10 @@ impl Making {
         entry.births.dedup();
         entry.ids.dedup();
         if entry.names.is_empty() || entry.id.is_empty() {
-            return Err(Error::Incomplete(self.list.entries.len() + 1, self.list.entries.len()));
+            return Err(Error::Incomplete(
+                self.list.entries.len() + 1,
+                self.list.entries.len(),
+            ));
         }
         // The same number twice happens in one of the lists. Both stay, or somebody would be missing.
         let id = entry.id.clone();
@@ -120,7 +132,11 @@ impl Entry {
     fn number(&mut self, kind: IdKind, value: &str, of: &str) {
         let value = tidy(value);
         if !value.is_empty() {
-            self.ids.push(Id { kind, value, country: country(of) });
+            self.ids.push(Id {
+                kind,
+                value,
+                country: country(of),
+            });
         }
     }
 
@@ -139,7 +155,8 @@ impl Entry {
             self.remarks.push('\n');
         }
         if !what.is_empty() {
-            self.remarks.push_str(what.trim_end_matches([':', '-', ' ']));
+            self.remarks
+                .push_str(what.trim_end_matches([':', '-', ' ']));
             self.remarks.push_str(": ");
         }
         self.remarks.push_str(&text);
@@ -162,7 +179,7 @@ impl Entry {
 
 /// One blank between words, none around.
 fn tidy(text: &str) -> String {
-    join(&text.split_whitespace().collect::<Vec<_>>(), " ")
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 fn join(parts: &[&str], between: &str) -> String {
@@ -190,22 +207,92 @@ fn sort(called: &str) -> Option<IdKind> {
         _ if has("vessel registration identification") || called == "imo" => IdKind::Imo,
         _ if has("mmsi") => IdKind::Mmsi,
         _ if has("swift") || has("bic") => IdKind::Bic,
-        _ if has("aircraft") && (has("number") || has("serial") || has("transponder")) => IdKind::Aircraft,
+        _ if has("aircraft") && (has("number") || has("serial") || has("transponder")) => {
+            IdKind::Aircraft
+        }
         _ if has("aircraft") || has("vessel") => return None,
         _ if has("email") => IdKind::Email,
         _ if has("website") => IdKind::Website,
         _ if has("phone") => IdKind::Phone,
-        "c.u.r.p." | "cedula no." | "ssn" | "d.n.i." | "n.i.e." | "c.i.n." | "tarjeta de identidad" | "numero de identidad" => IdKind::National,
-        _ if has("national id") || has("national foreign id") || has("personal id") || has("id card") || has("identification card") => IdKind::National,
-        _ if has("kenyan id") || has("citizen's card") || has("uae identification") || has("birth certificate") || has("cnp (") => IdKind::National,
-        _ if has("tax") || has("v.a.t") || has("fiscal") || has("fein") || has("identificacao tributaria") => IdKind::Tax,
-        "r.f.c." | "rfc" | "nit #" | "ruc #" | "rif #" | "c.i.f." | "n.i.f." | "c.u.i.t." | "rtn" | "c.u.i." => IdKind::Tax,
-        _ if has("registration") || has("registry") || has("company number") || has("commerc") || has("chamber of comm") => IdKind::Company,
-        _ if has("folio mercantil") || has("matricula mercantil") || has("credit code") || has("enterprise number") => IdKind::Company,
-        _ if has("economic register") || has("legal entity number") || has("business number") || has("trade license") => IdKind::Company,
-        _ if has("d-u-n-s") || has("incorporation") || has("c.r. no") || has("organization code") || has("entity code") => IdKind::Company,
-        _ if has("number") || has(" no.") || has(" code") || has("license") || has("bik") || has("identification") || has("isin") || has("ticker") => IdKind::Other,
-        "c.u.i.p." | "i.f.e." | "credencial electoral" | "cartilla de servicio militar nacional" => IdKind::Other,
+        "c.u.r.p."
+        | "cedula no."
+        | "ssn"
+        | "d.n.i."
+        | "n.i.e."
+        | "c.i.n."
+        | "tarjeta de identidad"
+        | "numero de identidad" => IdKind::National,
+        _ if has("national id")
+            || has("national foreign id")
+            || has("personal id")
+            || has("id card")
+            || has("identification card") =>
+        {
+            IdKind::National
+        }
+        _ if has("kenyan id")
+            || has("citizen's card")
+            || has("uae identification")
+            || has("birth certificate")
+            || has("cnp (") =>
+        {
+            IdKind::National
+        }
+        _ if has("tax")
+            || has("v.a.t")
+            || has("fiscal")
+            || has("fein")
+            || has("identificacao tributaria") =>
+        {
+            IdKind::Tax
+        }
+        "r.f.c." | "rfc" | "nit #" | "ruc #" | "rif #" | "c.i.f." | "n.i.f." | "c.u.i.t."
+        | "rtn" | "c.u.i." => IdKind::Tax,
+        _ if has("registration")
+            || has("registry")
+            || has("company number")
+            || has("commerc")
+            || has("chamber of comm") =>
+        {
+            IdKind::Company
+        }
+        _ if has("folio mercantil")
+            || has("matricula mercantil")
+            || has("credit code")
+            || has("enterprise number") =>
+        {
+            IdKind::Company
+        }
+        _ if has("economic register")
+            || has("legal entity number")
+            || has("business number")
+            || has("trade license") =>
+        {
+            IdKind::Company
+        }
+        _ if has("d-u-n-s")
+            || has("incorporation")
+            || has("c.r. no")
+            || has("organization code")
+            || has("entity code") =>
+        {
+            IdKind::Company
+        }
+        _ if has("number")
+            || has(" no.")
+            || has(" code")
+            || has("license")
+            || has("bik")
+            || has("identification")
+            || has("isin")
+            || has("ticker") =>
+        {
+            IdKind::Other
+        }
+        "c.u.i.p."
+        | "i.f.e."
+        | "credencial electoral"
+        | "cartilla de servicio militar nacional" => IdKind::Other,
         _ => return None,
     })
 }
@@ -226,23 +313,43 @@ fn birth(written: &str) -> Option<Birth> {
     }
     let ends = |from: &str, to: &str| {
         let (a, b) = (birth(from)?, birth(to)?);
-        (a.from <= b.to).then_some(Birth { from: a.from, to: b.to, about: about || a.about || b.about })
+        (a.from <= b.to).then_some(Birth {
+            from: a.from,
+            to: b.to,
+            about: about || a.about || b.about,
+        })
     };
     for between in [" to ", " - ", " and "] {
         if let Some((from, to)) = text.split_once(between) {
             return ends(from, to);
         }
     }
-    if text.len() == 9 && let Some((from, to)) = text.split_once('-') {
+    if text.len() == 9
+        && let Some((from, to)) = text.split_once('-')
+    {
         return ends(from, to);
     }
-    let parts: Vec<&str> = text.split(['-', '/', '.', ' ', ',']).filter(|p| !p.is_empty()).collect();
-    let year = |p: &str| if p.len() == 4 { p.parse::<i16>().ok() } else { None };
+    let parts: Vec<&str> = text
+        .split(['-', '/', '.', ' ', ','])
+        .filter(|p| !p.is_empty())
+        .collect();
+    let year = |p: &str| {
+        if p.len() == 4 {
+            p.parse::<i16>().ok()
+        } else {
+            None
+        }
+    };
     let month = |p: &str| match p.parse::<i8>() {
         Ok(n) => (1..=12).contains(&n).then_some(n),
         Err(_) => {
-            let months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-            (1..).zip(months).find(|(_, m)| p.starts_with(m)).map(|(n, _)| n)
+            let months = [
+                "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+            ];
+            (1..)
+                .zip(months)
+                .find(|(_, m)| p.starts_with(m))
+                .map(|(n, _)| n)
         }
     };
     let made = match parts.as_slice() {
@@ -252,7 +359,9 @@ fn birth(written: &str) -> Option<Birth> {
             None => Birth::year(year(y)?),
         },
         [y, m] => Birth::month(year(y)?, month(m)?),
-        [y, m, d] if year(y).is_some() => Date::new(year(y)?, month(m)?, d.parse().ok()?).ok().map(Birth::day),
+        [y, m, d] if year(y).is_some() => Date::new(year(y)?, month(m)?, d.parse().ok()?)
+            .ok()
+            .map(Birth::day),
         // 14/02/1965, dd/02/1965, dd/mm/1965
         [d, m, y] => match (d.parse::<i8>().ok().filter(|&d| d > 0), month(m)) {
             (Some(d), Some(m)) => Date::new(year(y)?, m, d).ok().map(Birth::day),

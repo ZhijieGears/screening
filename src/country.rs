@@ -9,8 +9,22 @@ pub(crate) fn country(written: &str) -> Option<String> {
     }
     let plain: String = trimmed
         .chars()
-        .flat_map(|c| if c.is_ascii() { c.to_ascii_lowercase().to_string() } else { any_ascii::any_ascii_char(c).to_ascii_lowercase() }.chars().collect::<Vec<_>>())
-        .map(|c| if c.is_ascii_lowercase() || c == '&' { c } else { ' ' })
+        .flat_map(|c| {
+            if c.is_ascii() {
+                c.to_ascii_lowercase().to_string()
+            } else {
+                any_ascii::any_ascii_char(c).to_ascii_lowercase()
+            }
+            .chars()
+            .collect::<Vec<_>>()
+        })
+        .map(|c| {
+            if c.is_ascii_lowercase() || c == '&' {
+                c
+            } else {
+                ' '
+            }
+        })
         .collect();
     let plain = plain.replace('&', " and ");
     let mut key = plain.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -20,7 +34,10 @@ pub(crate) fn country(written: &str) -> Option<String> {
             key = now.to_owned();
         }
     }
-    if matches!(key.as_str(), "" | "unknown" | "undetermined" | "na" | "none identified" | "not available") {
+    if matches!(
+        key.as_str(),
+        "" | "unknown" | "undetermined" | "na" | "none identified" | "not available"
+    ) {
         return None;
     }
     match NAMES.binary_search_by(|(name, _)| (*name).cmp(key.as_str())) {

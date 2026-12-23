@@ -14,12 +14,23 @@ pub(super) fn read(text: &str) -> Result<List, Error> {
     let mut making = Making::new(Source::UsTrade, None);
     let mut wrong = None;
     let mut reader = serde_json::Deserializer::from_str(text);
-    let read = Whole { making: &mut making, wrong: &mut wrong }.deserialize(&mut reader).and_then(|seen| reader.end().map(|()| seen));
+    let read = Whole {
+        making: &mut making,
+        wrong: &mut wrong,
+    }
+    .deserialize(&mut reader)
+    .and_then(|seen| reader.end().map(|()| seen));
     match (wrong, read) {
         (Some(error), _) => Err(error),
         (None, Ok(true)) => making.done(),
         (None, Ok(false)) => Err(Error::UnknownFormat),
-        (None, Err(e)) => Err(Error::Damaged(text.lines().take(e.line().saturating_sub(1)).map(|l| l.len() + 1).sum::<usize>() + e.column())),
+        (None, Err(e)) => Err(Error::Damaged(
+            text.lines()
+                .take(e.line().saturating_sub(1))
+                .map(|l| l.len() + 1)
+                .sum::<usize>()
+                + e.column(),
+        )),
     }
 }
 
@@ -46,7 +57,10 @@ impl<'de> Visitor<'de> for Whole<'_> {
         while let Some(key) = map.next_key::<String>()? {
             if key == "results" {
                 seen = true;
-                map.next_value_seed(Results { making: self.making, wrong: self.wrong })?;
+                map.next_value_seed(Results {
+                    making: self.making,
+                    wrong: self.wrong,
+                })?;
             } else {
                 map.next_value::<serde::de::IgnoredAny>()?;
             }
@@ -85,9 +99,25 @@ impl<'de> Visitor<'de> for Results<'_> {
 }
 
 fn entry(value: &Value, making: &mut Making) -> Result<(), Error> {
-    let said = |field: &str| value.get(field).and_then(Value::as_str).unwrap_or("").trim();
-    let many = |field: &str| value.get(field).and_then(Value::as_array).into_iter().flatten();
-    let mut entry = Entry { id: said("id").to_owned(), since: iso(said("start_date")), ..Entry::default() };
+    let said = |field: &str| {
+        value
+            .get(field)
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim()
+    };
+    let many = |field: &str| {
+        value
+            .get(field)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+    };
+    let mut entry = Entry {
+        id: said("id").to_owned(),
+        since: iso(said("start_date")),
+        ..Entry::default()
+    };
     entry.kind = match said("type") {
         "Individual" => Some(Kind::Person),
         "Entity" => Some(Kind::Organisation),
@@ -117,10 +147,16 @@ fn entry(value: &Value, making: &mut Making) -> Result<(), Error> {
         return Ok(());
     }
     entry.program(said("source"));
-    many("programs").filter_map(Value::as_str).for_each(|p| entry.program(p));
-    many("dates_of_birth").filter_map(Value::as_str).for_each(|b| entry.born(b));
+    many("programs")
+        .filter_map(Value::as_str)
+        .for_each(|p| entry.program(p));
+    many("dates_of_birth")
+        .filter_map(Value::as_str)
+        .for_each(|b| entry.born(b));
     for field in ["nationalities", "citizenships"] {
-        many(field).filter_map(Value::as_str).for_each(|c| entry.country(c));
+        many(field)
+            .filter_map(Value::as_str)
+            .for_each(|c| entry.country(c));
     }
     entry.country(said("country"));
     entry.country(said("vessel_flag"));
@@ -147,7 +183,8 @@ fn entry(value: &Value, making: &mut Making) -> Result<(), Error> {
         ("Until", "end_date"),
         ("", "remarks"),
     ];
-    more.iter().for_each(|(what, field)| entry.remark(what, said(field)));
+    more.iter()
+        .for_each(|(what, field)| entry.remark(what, said(field)));
     making.add(entry)
 }
 

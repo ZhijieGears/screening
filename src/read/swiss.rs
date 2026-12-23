@@ -17,15 +17,27 @@ pub(super) fn read(text: &str, root: &xml::Node) -> Result<List, Error> {
     xml::records(text, &["sanctions-program", "target", "place"], |node| {
         match node.name.as_str() {
             "sanctions-program" => {
-                let english = |path: &str| node.all(path).iter().find(|n| n.get("lang") == "eng").map(|n| n.text().to_owned());
+                let english = |path: &str| {
+                    node.all(path)
+                        .iter()
+                        .find(|n| n.get("lang") == "eng")
+                        .map(|n| n.text().to_owned())
+                };
                 for set in node.all("sanctions-set") {
-                    programs.insert(set.get("ssid").to_owned(), english("program-key").unwrap_or_default());
+                    programs.insert(
+                        set.get("ssid").to_owned(),
+                        english("program-key").unwrap_or_default(),
+                    );
                 }
                 return Ok(());
             }
             "place" => {
                 let line = join(&["location", "area", "country"].map(|f| node.said(f)), ", ");
-                let code = node.all("country").first().map_or("", |c| c.get("iso-code")).to_owned();
+                let code = node
+                    .all("country")
+                    .first()
+                    .map_or("", |c| c.get("iso-code"))
+                    .to_owned();
                 places.insert(node.get("ssid").to_owned(), (line, code));
                 return Ok(());
             }
@@ -34,14 +46,28 @@ pub(super) fn read(text: &str, root: &xml::Node) -> Result<List, Error> {
         if gone(node) {
             return Ok(());
         }
-        let mut entry = Entry { id: node.get("ssid").to_owned(), ..Entry::default() };
-        entry.since = changes(node).filter(|(kind, _)| *kind == "listed").map(|(_, day)| day).min().and_then(iso);
+        let mut entry = Entry {
+            id: node.get("ssid").to_owned(),
+            ..Entry::default()
+        };
+        entry.since = changes(node)
+            .filter(|(kind, _)| *kind == "listed")
+            .map(|(_, day)| day)
+            .min()
+            .and_then(iso);
         for set in node.all("sanctions-set-id") {
             entry.program(programs.get(set.text()).map_or("", String::as_str));
         }
-        let Some(body) = node.inside.iter().find(|n| matches!(n.name.as_str(), "individual" | "entity" | "object")) else {
+        let Some(body) = node
+            .inside
+            .iter()
+            .find(|n| matches!(n.name.as_str(), "individual" | "entity" | "object"))
+        else {
             making.unknown("target without a body");
-            return Err(Error::Incomplete(making.list.entries.len() + 1, making.list.entries.len()));
+            return Err(Error::Incomplete(
+                making.list.entries.len() + 1,
+                making.list.entries.len(),
+            ));
         };
         entry.kind = match (body.name.as_str(), body.get("object-type")) {
             ("individual", _) => Some(Kind::Person),
@@ -65,8 +91,14 @@ pub(super) fn read(text: &str, root: &xml::Node) -> Result<List, Error> {
             for d in identity.all("day-month-year") {
                 let number = |field: &str| d.get(field).parse::<i16>().ok();
                 let day = match (number("year"), number("month"), number("day")) {
-                    (Some(y), Some(m), Some(d)) => i8::try_from(m).ok().zip(i8::try_from(d).ok()).and_then(|(m, d)| jiff::civil::Date::new(y, m, d).ok()).map(Birth::day),
-                    (Some(y), Some(m), None) => i8::try_from(m).ok().and_then(|m| Birth::month(y, m)),
+                    (Some(y), Some(m), Some(d)) => i8::try_from(m)
+                        .ok()
+                        .zip(i8::try_from(d).ok())
+                        .and_then(|(m, d)| jiff::civil::Date::new(y, m, d).ok())
+                        .map(Birth::day),
+                    (Some(y), Some(m), None) => {
+                        i8::try_from(m).ok().and_then(|m| Birth::month(y, m))
+                    }
                     (Some(y), None, _) => Birth::year(y),
                     _ => None,
                 };
@@ -78,8 +110,13 @@ pub(super) fn read(text: &str, root: &xml::Node) -> Result<List, Error> {
                 entry.country(c.get("iso-code"));
             }
             for a in identity.all("address") {
-                let lines = ["c-o", "address-details", "p-o-box", "zip-code"].map(|f| a.said(f).to_owned());
-                there.push((making.list.entries.len(), lines.to_vec(), a.get("place-id").to_owned()));
+                let lines =
+                    ["c-o", "address-details", "p-o-box", "zip-code"].map(|f| a.said(f).to_owned());
+                there.push((
+                    making.list.entries.len(),
+                    lines.to_vec(),
+                    a.get("place-id").to_owned(),
+                ));
             }
             for d in identity.all("identification-document") {
                 let kind = match d.get("document-type") {
@@ -87,14 +124,24 @@ pub(super) fn read(text: &str, root: &xml::Node) -> Result<List, Error> {
                     "id-card" | "driving-license" => IdKind::National,
                     _ => IdKind::Other,
                 };
-                entry.number(kind, d.said("number"), d.all("issuer").first().map_or("", |i| i.get("code")));
+                entry.number(
+                    kind,
+                    d.said("number"),
+                    d.all("issuer").first().map_or("", |i| i.get("code")),
+                );
             }
         }
         for more in body.all("other-information") {
             let text = more.text();
             // Ships carry their number only in a sentence.
             if let Some(at) = text.find("IMO") {
-                let digits: String = text.get(at..).unwrap_or("").chars().skip_while(|c| !c.is_ascii_digit()).take_while(char::is_ascii_digit).collect();
+                let digits: String = text
+                    .get(at..)
+                    .unwrap_or("")
+                    .chars()
+                    .skip_while(|c| !c.is_ascii_digit())
+                    .take_while(char::is_ascii_digit)
+                    .collect();
                 if digits.len() == 7 && entry.kind == Some(Kind::Ship) {
                     entry.number(IdKind::Imo, &digits, "");
                 }
@@ -122,10 +169,16 @@ pub(super) fn read(text: &str, root: &xml::Node) -> Result<List, Error> {
 
 /// What happened to it, and when.
 fn changes(node: &xml::Node) -> impl Iterator<Item = (&str, &str)> {
-    node.inside.iter().filter(|n| n.name == "modification").map(|m| {
-        let day = ["effective-date", "enactment-date", "publication-date"].map(|d| m.get(d)).into_iter().find(|d| !d.is_empty());
-        (m.get("modification-type"), day.unwrap_or(""))
-    })
+    node.inside
+        .iter()
+        .filter(|n| n.name == "modification")
+        .map(|m| {
+            let day = ["effective-date", "enactment-date", "publication-date"]
+                .map(|d| m.get(d))
+                .into_iter()
+                .find(|d| !d.is_empty());
+            (m.get("modification-type"), day.unwrap_or(""))
+        })
 }
 
 /// Taken off the list: the last thing that happened to it. The newest stands first.
@@ -150,11 +203,18 @@ fn spellings(name: &xml::Node, entry: &mut Entry) {
         _ => 1,
     };
     parts.sort_by_key(|p| rank(p.get("name-part-type")));
-    let (weak, former) = (name.get("quality") == "low", name.get("name-type") == "formerly-known-as");
+    let (weak, former) = (
+        name.get("quality") == "low",
+        name.get("name-type") == "formerly-known-as",
+    );
     let whole: Vec<&str> = parts.iter().map(|p| p.said("value")).collect();
     entry.name(&join(&whole, " "), weak, former);
     let mut kinds: Vec<(&str, &str)> = Vec::new();
-    for v in parts.iter().flat_map(|p| p.inside.iter()).filter(|v| v.name == "spelling-variant") {
+    for v in parts
+        .iter()
+        .flat_map(|p| p.inside.iter())
+        .filter(|v| v.name == "spelling-variant")
+    {
         let kind = (v.get("lang"), v.get("script"));
         if !kinds.contains(&kind) {
             kinds.push(kind);
@@ -163,7 +223,9 @@ fn spellings(name: &xml::Node, entry: &mut Entry) {
     for (lang, script) in kinds {
         // There may be several in one language, for each part as many: the first with the first.
         let of = |part: &xml::Node, nth: usize| {
-            let same = part.inside.iter().filter(|v| v.name == "spelling-variant" && v.get("lang") == lang && v.get("script") == script);
+            let same = part.inside.iter().filter(|v| {
+                v.name == "spelling-variant" && v.get("lang") == lang && v.get("script") == script
+            });
             same.map(|v| v.text().to_owned()).nth(nth)
         };
         for nth in 0..4 {
@@ -172,9 +234,17 @@ fn spellings(name: &xml::Node, entry: &mut Entry) {
             }
             let spelt: Vec<String> = parts
                 .iter()
-                .filter_map(|p| of(p, nth).or_else(|| of(p, 0)).or_else(|| (script == "LATN").then(|| p.said("value").to_owned())))
+                .filter_map(|p| {
+                    of(p, nth)
+                        .or_else(|| of(p, 0))
+                        .or_else(|| (script == "LATN").then(|| p.said("value").to_owned()))
+                })
                 .collect();
-            entry.name(&join(&spelt.iter().map(String::as_str).collect::<Vec<_>>(), " "), weak, former);
+            entry.name(
+                &join(&spelt.iter().map(String::as_str).collect::<Vec<_>>(), " "),
+                weak,
+                former,
+            );
         }
     }
 }

@@ -29,7 +29,11 @@ pub struct Rules {
 
 impl Default for Rules {
     fn default() -> Self {
-        Self { least: 80, weak: true, most: 100 }
+        Self {
+            least: 80,
+            weak: true,
+            most: 100,
+        }
     }
 }
 
@@ -88,7 +92,11 @@ const LONGEST: usize = 1000;
 
 impl Rules {
     pub(crate) fn check(&self) -> Result<(), Error> {
-        if (1..=100).contains(&self.least) { Ok(()) } else { Err(Error::BadInput("least")) }
+        if (1..=100).contains(&self.least) {
+            Ok(())
+        } else {
+            Err(Error::BadInput("least"))
+        }
     }
 }
 
@@ -100,11 +108,22 @@ impl Party {
         if self.ids.len() > 100 {
             return Err(Error::TooLarge("ids"));
         }
-        if self.names.iter().any(|n| n.len() > LONGEST) || self.ids.iter().any(|(_, v)| v.len() > LONGEST) {
+        if self.names.iter().any(|n| n.len() > LONGEST)
+            || self.ids.iter().any(|(_, v)| v.len() > LONGEST)
+        {
             return Err(Error::TooLarge("name"));
         }
         // Nobody asked for is nobody found, and that would read like "not on a list".
         let named = self.names.iter().any(|n| !crate::text::words(n).is_empty());
-        if named || self.ids.iter().any(|(k, v)| !crate::number::keys(k.unwrap_or(IdKind::Other), v).is_empty()) { Ok(()) } else { Err(Error::BadInput("names")) }
+        if named
+            || self
+                .ids
+                .iter()
+                .any(|(k, v)| !crate::number::keys(k.unwrap_or(IdKind::Other), v).is_empty())
+        {
+            Ok(())
+        } else {
+            Err(Error::BadInput("names"))
+        }
     }
 }

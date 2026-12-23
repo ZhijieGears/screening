@@ -101,6 +101,26 @@ assert_eq!((changes.added, changes.changed, changes.removed), (vec!["4".into()],
 
 Make a new `Index`, ask for all customers, and look only at hits whose entry was added or changed. If thousands were removed at once, look at the file before you believe it.
 
+## How good it is
+
+Measured in December 2026 with the lists of that day. The same people, companies and ships stand on several of them; what links them is a reference of the United Nations, a passport or an IMO number. For each, one name from one list was asked for on another list, **by the name alone**. Of 100, so many were found:
+
+| Asked for | Questions | `least` 90 | **80** | 70 | 60 |
+|---|---|---|---|---|---|
+| Person, main name | 7,184 | 97 | **98** | 99 | 99 |
+| Person, name in another script | 3,078 | 91 | **96** | 97 | 99 |
+| Organisation, main name | 1,758 | 95 | **97** | 99 | 99 |
+| Organisation, name in another script | 387 | 90 | **91** | 92 | 95 |
+| Ship, name | 1,824 | 73 | **74** | 75 | 76 |
+| *Others told by mistake, for each question and list* | | *0.04* | ***0.13*** | *0.35* | *1.17* |
+
+- Ships are renamed: give their IMO number.
+- What is missed is mostly another name altogether, a name translated instead of transcribed (a Chinese company by its English name), and Chinese names read in Cantonese.
+- Asked for were names that are on lists. How many false hits **ordinary customers** get has not been measured; try it with your own before you choose `least`.
+- The files were read a second time by a program written apart, with another XML reader: names, days of birth, passports and IMO numbers were the same in the American, European, British and United Nations lists, and so was who is still on the Swiss one.
+
+All seven publishers in one index, 204,000 names: 4 seconds to read and make it on a laptop, 190 MB. A question takes 1 to 2 ms, one in a hundred 8 ms; a text of 20 words 8 ms. The worst text of 10,000 letters took 2.6 seconds, the worst name 0.25 seconds.
+
 ## Limits
 
 | What | At most | Else |
@@ -108,7 +128,7 @@ Make a new `Index`, ask for all customers, and look only at hits whose entry was
 | A list | 600 MB, 1,000,000 entries | `too_large` |
 | All lists in an index | 2,000,000 names | `too_large` |
 | A question | 50 names, 100 numbers, 1,000 bytes each | `too_large` |
-| A text | 100,000 letters | `too_large` |
+| A text | 10,000 letters: longer ones in parts | `too_large` |
 | Words of a name | 32; what follows is not looked at | |
 
 `Error::code()` is what programs go by: `unknown_format`, `damaged` (with the byte), `incomplete` (how many it says, how many there are), `too_large`, `bad_input`. They never change once published.

@@ -1,5 +1,8 @@
 //! How alike two words are: letters that sound alike, vowels and doubled letters cost little.
-#![allow(clippy::indexing_slicing, reason = "rows and signs are within LONGEST, which the first lines see to")]
+#![allow(
+    clippy::indexing_slicing,
+    reason = "rows and signs are within LONGEST, which the first lines see to"
+)]
 
 /// Above this many letters a word is cut.
 pub(crate) const LONGEST: usize = 24;
@@ -27,13 +30,19 @@ pub(crate) fn sound(word: &str, bare: bool) -> Vec<u8> {
             b'z' if rest.starts_with(b"zh") => (b"Z", 2),
             b'p' if rest.starts_with(b"ph") => (b"f", 2),
             b't' if rest.starts_with(b"th") => (b"T", 2),
-            b't' if !bare && rest.starts_with(b"tz") || !bare && rest.starts_with(b"ts") => (b"c", 2),
+            b't' if !bare && rest.starts_with(b"tz") || !bare && rest.starts_with(b"ts") => {
+                (b"c", 2)
+            }
             b'd' if rest.starts_with(b"dh") => (b"D", 2),
-            b'd' if !bare && rest.starts_with(b"dj") || !bare && rest.starts_with(b"dz") => (b"j", 2),
+            b'd' if !bare && rest.starts_with(b"dj") || !bare && rest.starts_with(b"dz") => {
+                (b"j", 2)
+            }
             b'g' if rest.starts_with(b"gh") => (b"g", 2),
             b'c' if rest.starts_with(b"ck") => (b"k", 2),
             // Ouali is Wali.
-            b'o' if i == 0 && rest.starts_with(b"ou") && rest.get(2).is_some_and(|&v| vowel(v)) => (b"w", 2),
+            b'o' if i == 0 && rest.starts_with(b"ou") && rest.get(2).is_some_and(|&v| vowel(v)) => {
+                (b"w", 2)
+            }
             b'o' if rest.starts_with(b"ou") || rest.starts_with(b"oo") => (b"u", 2),
             b'e' if rest.starts_with(b"ee") => (b"i", 2),
             b'e' if rest.starts_with(b"ei") || rest.starts_with(b"ey") => (b"ei", 2),
@@ -43,7 +52,11 @@ pub(crate) fn sound(word: &str, bare: bool) -> Vec<u8> {
             b'q' => (b"k", 1),
             _ => (b"", 1),
         };
-        let signs = if sign.is_empty() { std::slice::from_ref(&c) } else { sign };
+        let signs = if sign.is_empty() {
+            std::slice::from_ref(&c)
+        } else {
+            sign
+        };
         for &sign in signs {
             // Doubled letters are one, digits are not: 100 is not 10.
             if s.last() != Some(&sign) || sign.is_ascii_digit() {
@@ -79,9 +92,29 @@ fn change(a: u8, b: u8) -> f32 {
         (b'T', b't') | (b'D', b'd') => 0.1,
         // Uthman and Osman, Dhahabi and Zahabi.
         (b'T', b's') | (b'D', b'z') => 0.2,
-        (b'v', b'w') | (b'c', b'k') | (b'X', b'h') | (b'X', b'k') | (b'Z', b'j') | (b'j', b'y') => 0.25,
-        (b'c', b's') | (b's', b'z') | (b'S', b's') | (b'C', b'S') | (b'C', b'c') | (b'Z', b'z') | (b'C', b'j') | (b'f', b'v') | (b'g', b'k') => 0.4,
-        (b'd', b't') | (b'b', b'p') | (b'g', b'j') | (b'g', b'h') | (b'h', b'k') | (b'b', b'v') | (b'c', b'z') | (b'd', b'z') | (b's', b't') | (b'X', b'g') | (b'S', b'Z') => 0.5,
+        (b'v', b'w') | (b'c', b'k') | (b'X', b'h') | (b'X', b'k') | (b'Z', b'j') | (b'j', b'y') => {
+            0.25
+        }
+        (b'c', b's')
+        | (b's', b'z')
+        | (b'S', b's')
+        | (b'C', b'S')
+        | (b'C', b'c')
+        | (b'Z', b'z')
+        | (b'C', b'j')
+        | (b'f', b'v')
+        | (b'g', b'k') => 0.4,
+        (b'd', b't')
+        | (b'b', b'p')
+        | (b'g', b'j')
+        | (b'g', b'h')
+        | (b'h', b'k')
+        | (b'b', b'v')
+        | (b'c', b'z')
+        | (b'd', b'z')
+        | (b's', b't')
+        | (b'X', b'g')
+        | (b'S', b'Z') => 0.5,
         (b'i', b'j') | (b'u', b'w') | (b'u', b'v') | (b'o', b'w') => 0.35,
         (b'm', b'n') => 0.6,
         _ => 1.0,
@@ -121,7 +154,13 @@ pub(crate) struct Measure {
 impl Measure {
     pub fn new(word: &[u8], bare: bool) -> Self {
         let word: Vec<u8> = word.iter().take(LONGEST).copied().collect();
-        Self { word, bare, rows: [[0.0; LONGEST + 1]; LONGEST + 1], floors: [0.0; LONGEST + 1], done: 0 }
+        Self {
+            word,
+            bare,
+            rows: [[0.0; LONGEST + 1]; LONGEST + 1],
+            floors: [0.0; LONGEST + 1],
+            done: 0,
+        }
     }
 
     /// How alike they are, from 0 to 1. `same`: so many signs it begins with are those of the word before, and `bare`
@@ -159,10 +198,18 @@ impl Measure {
                 let before = i.checked_sub(1).map(|p| self.word[p]);
                 // Without vowels in one of them, its a, y and w stand for any that sound a little like them.
                 let turn = match change(x, y) {
-                    cost if cost > 0.15 && mixed && (vowel(x) && vowel(y) || matches!((x.min(y), x.max(y)), (b'o' | b'u', b'w'))) => 0.15,
+                    cost if cost > 0.15
+                        && mixed
+                        && (vowel(x) && vowel(y)
+                            || matches!((x.min(y), x.max(y)), (b'o' | b'u', b'w'))) =>
+                    {
+                        0.15
+                    }
                     cost => cost,
                 };
-                let mut cost = (self.rows[r][i] + turn).min(self.rows[r][i + 1] + drop).min(left + leave(x, before, bare));
+                let mut cost = (self.rows[r][i] + turn)
+                    .min(self.rows[r][i + 1] + drop)
+                    .min(left + leave(x, before, bare));
                 if r > 0 && i > 0 && before == Some(y) && other[r - 1] == x {
                     cost = cost.min(self.rows[r - 1][i - 1] + 0.6);
                 }
@@ -179,7 +226,11 @@ impl Measure {
         let cost = self.rows[m][n];
         let long = if mixed { n.min(m) } else { n.max(m) };
         // The first letter is seldom the one that is wrong.
-        let first = if change(self.word[0], other[0]) > 0.45 { 0.15 } else { 0.0 };
+        let first = if change(self.word[0], other[0]) > 0.45 {
+            0.15
+        } else {
+            0.0
+        };
         (1.0 - (cost + first) / long as f32).clamp(0.0, 0.99)
     }
 }

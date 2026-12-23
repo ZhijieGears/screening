@@ -87,12 +87,21 @@ pub(crate) fn fixed(word: &Word) -> Option<f32> {
 /// The bones, and the bones with one left out: two words whose bones differ in one have one of these in common.
 fn keys(sound: &[u8], missing: bool) -> Vec<u32> {
     let mut keys = Vec::new();
-    for bones in [bones(sound, false), bones(sound, true)].into_iter().flatten() {
+    for bones in [bones(sound, false), bones(sound, true)]
+        .into_iter()
+        .flatten()
+    {
         keys.push(hash(bones.iter().copied()));
         // Of two there is not enough left.
         if missing && bones.len() >= 3 {
             for skip in 0..bones.len() {
-                keys.push(hash(bones.iter().enumerate().filter(|(i, _)| *i != skip).map(|(_, b)| *b)));
+                keys.push(hash(
+                    bones
+                        .iter()
+                        .enumerate()
+                        .filter(|(i, _)| *i != skip)
+                        .map(|(_, b)| *b),
+                ));
             }
         }
     }
@@ -109,7 +118,11 @@ impl Words {
         if at == next {
             let sign = sound(&word.text, word.bare);
             for key in keys(&sign, whole) {
-                self.by_bones.push(Boned { key, word: at, same: 0 });
+                self.by_bones.push(Boned {
+                    key,
+                    word: at,
+                    same: 0,
+                });
             }
             self.known.push(Known {
                 from: self.sounds.len() as u32,
@@ -147,8 +160,17 @@ impl Words {
     /// Once all are there.
     pub fn sort(&mut self) {
         let mut all = std::mem::take(&mut self.by_bones);
-        let of = |word: u32| self.known.get(word as usize).map(|k| (k.bare, self.sound(k)));
-        all.sort_unstable_by(|a, b| a.key.cmp(&b.key).then_with(|| of(a.word).cmp(&of(b.word))).then(a.word.cmp(&b.word)));
+        let of = |word: u32| {
+            self.known
+                .get(word as usize)
+                .map(|k| (k.bare, self.sound(k)))
+        };
+        all.sort_unstable_by(|a, b| {
+            a.key
+                .cmp(&b.key)
+                .then_with(|| of(a.word).cmp(&of(b.word)))
+                .then(a.word.cmp(&b.word))
+        });
         all.dedup_by_key(|b| (b.key, b.word));
         let mut last: Option<(u32, bool, &[u8])> = None;
         for one in &mut all {
@@ -174,11 +196,26 @@ impl Words {
             let from = self.by_bones.partition_point(|b| b.key < key);
             // Of those passed over, how much the last one measured has in common with this one.
             let mut same = 0;
-            for (n, one) in self.by_bones.iter().skip(from).take_while(|b| b.key == key).enumerate() {
-                let Some(known) = self.known.get(one.word as usize) else { continue };
+            for (n, one) in self
+                .by_bones
+                .iter()
+                .skip(from)
+                .take_while(|b| b.key == key)
+                .enumerate()
+            {
+                let Some(known) = self.known.get(one.word as usize) else {
+                    continue;
+                };
                 let long = usize::from(known.long);
-                same = if n == 0 { 0 } else { usize::from(one.same).min(same) };
-                if !known.bare && !word.bare && long.abs_diff(sign.len()) * 3 > long.max(sign.len()) + 3 {
+                same = if n == 0 {
+                    0
+                } else {
+                    usize::from(one.same).min(same)
+                };
+                if !known.bare
+                    && !word.bare
+                    && long.abs_diff(sign.len()) * 3 > long.max(sign.len()) + 3
+                {
                     continue;
                 }
                 let how = match (word.han, known.han) {
@@ -193,7 +230,10 @@ impl Words {
                     }
                 };
                 if how >= LEAST {
-                    found.push(Like { word: one.word, how });
+                    found.push(Like {
+                        word: one.word,
+                        how,
+                    });
                 }
             }
         }
@@ -204,6 +244,8 @@ impl Words {
 
     fn sound(&self, known: &Known) -> &[u8] {
         let from = known.from as usize;
-        self.sounds.get(from..from + usize::from(known.long).min(LONGEST)).unwrap_or_default()
+        self.sounds
+            .get(from..from + usize::from(known.long).min(LONGEST))
+            .unwrap_or_default()
     }
 }

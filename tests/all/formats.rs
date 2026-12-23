@@ -82,17 +82,37 @@ fn the_same_person_in_every_list() {
         let who = &read.entries[0];
         assert_eq!(who.kind, Some(Kind::Person), "{list}");
         assert_eq!(who.names[0].text.to_lowercase(), "dmitri voronin", "{list}");
-        assert_eq!(who.births[0], Birth::day("1971-04-02".parse().unwrap()), "{list}");
+        assert_eq!(
+            who.births[0],
+            Birth::day("1971-04-02".parse().unwrap()),
+            "{list}"
+        );
         if list != "canada" {
-            assert!(who.countries.contains(&"RU".to_owned()) || list == "treasury", "{list}: {:?}", who.countries);
-            assert_eq!((who.ids[0].kind, who.ids[0].value.as_str()), (IdKind::Passport, "AB1234567"), "{list}");
+            assert!(
+                who.countries.contains(&"RU".to_owned()) || list == "treasury",
+                "{list}: {:?}",
+                who.countries
+            );
+            assert_eq!(
+                (who.ids[0].kind, who.ids[0].value.as_str()),
+                (IdKind::Passport, "AB1234567"),
+                "{list}"
+            );
         }
         if !["treasury", "trade"].contains(&list) {
-            assert!(who.names.iter().any(|n| n.text == "Дмитрий Воронин"), "{list}: {:?}", who.names);
+            assert!(
+                who.names.iter().any(|n| n.text == "Дмитрий Воронин"),
+                "{list}: {:?}",
+                who.names
+            );
             assert_eq!(who.since, Some("2020-05-06".parse().unwrap()), "{list}");
         }
         if ["treasury", "nations", "union", "trade"].contains(&list) {
-            assert_eq!((who.births[1].from.year(), who.births[1].to.year()), (1970, 1972), "{list}");
+            assert_eq!(
+                (who.births[1].from.year(), who.births[1].to.year()),
+                (1970, 1972),
+                "{list}"
+            );
         }
     }
 }
@@ -100,28 +120,61 @@ fn the_same_person_in_every_list() {
 #[test]
 fn what_only_some_lists_say() {
     let list = read(TREASURY);
-    assert_eq!((list.source, list.date), (Source::UsTreasury, Some("2026-12-18".parse().unwrap())));
+    assert_eq!(
+        (list.source, list.date),
+        (Source::UsTreasury, Some("2026-12-18".parse().unwrap()))
+    );
     let (who, ship) = (&list.entries[0], &list.entries[1]);
     assert!(who.names[1].weak && who.names[2].former && who.births[1].about);
-    assert_eq!((who.countries.as_slice(), who.addresses.as_slice()), (["DE".to_owned()].as_slice(), ["1 Test Street, Hamburg, Germany".to_owned()].as_slice()));
+    assert_eq!(
+        (who.countries.as_slice(), who.addresses.as_slice()),
+        (
+            ["DE".to_owned()].as_slice(),
+            ["1 Test Street, Hamburg, Germany".to_owned()].as_slice()
+        )
+    );
     assert_eq!(who.remarks, "Gender: Male\nTitle: Director & owner");
-    assert_eq!((ship.kind, ship.ids[0].kind, ship.countries[0].as_str()), (Some(Kind::Ship), IdKind::Imo, "PA"));
+    assert_eq!(
+        (ship.kind, ship.ids[0].kind, ship.countries[0].as_str()),
+        (Some(Kind::Ship), IdKind::Imo, "PA")
+    );
 
     let list = read(TREASURY_LONG);
-    assert_eq!((list.date, list.entries[0].programs.join("|")), (Some("2026-12-18".parse().unwrap()), "SDN List|TEST".into()));
+    assert_eq!(
+        (list.date, list.entries[0].programs.join("|")),
+        (Some("2026-12-18".parse().unwrap()), "SDN List|TEST".into())
+    );
     let list = read(NATIONS);
     assert!(list.entries[0].names[1].weak && list.entries[1].names[1].former);
-    assert_eq!((list.date, list.entries[0].id.as_str()), (Some("2026-12-23".parse().unwrap()), "TSi.001"));
+    assert_eq!(
+        (list.date, list.entries[0].id.as_str()),
+        (Some("2026-12-23".parse().unwrap()), "TSi.001")
+    );
     let list = read(KINGDOM);
     assert!(list.entries[0].names[1].weak);
-    assert_eq!((list.date, list.entries[0].births[1]), (Some("2026-12-22".parse().unwrap()), Birth::year(1970).unwrap()));
+    assert_eq!(
+        (list.date, list.entries[0].births[1]),
+        (
+            Some("2026-12-22".parse().unwrap()),
+            Birth::year(1970).unwrap()
+        )
+    );
 }
 
 #[test]
 fn the_swiss_list_keeps_those_taken_off() {
     let list = read(SWISS);
-    assert_eq!(list.entries.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["100", "300"]);
-    assert_eq!(list.entries[0].addresses, ["1 Test Street, Hamburg, Germany"]);
+    assert_eq!(
+        list.entries
+            .iter()
+            .map(|e| e.id.as_str())
+            .collect::<Vec<_>>(),
+        ["100", "300"]
+    );
+    assert_eq!(
+        list.entries[0].addresses,
+        ["1 Test Street, Hamburg, Germany"]
+    );
     assert_eq!(list.entries[0].countries, ["RU", "DE"]);
     assert_eq!(list.entries[1].ids[0].value, "9999993");
 }
@@ -129,35 +182,75 @@ fn the_swiss_list_keeps_those_taken_off() {
 #[test]
 fn names_in_one_line() {
     let list = read(CANADA);
-    let names = |e: usize| list.entries[e].names.iter().map(|n| n.text.as_str()).collect::<Vec<_>>();
+    let names = |e: usize| {
+        list.entries[e]
+            .names
+            .iter()
+            .map(|n| n.text.as_str())
+            .collect::<Vec<_>>()
+    };
     assert_eq!(names(0), ["Dmitri Voronin", "Дмитрий Воронин", "Dima"]);
     assert_eq!(names(1), ["Made Up", "Delo Co., Ltd."]);
-    assert_eq!((list.entries[0].births.len(), list.entries[1].kind), (2, Some(Kind::Ship)));
+    assert_eq!(
+        (list.entries[0].births.len(), list.entries[1].kind),
+        (2, Some(Kind::Ship))
+    );
 }
 
 #[test]
 fn a_company_keeps_its_comma() {
     let list = read(TRADE);
-    assert_eq!((list.entries[1].names[0].text.as_str(), list.entries[1].kind), ("Made Up Trading, Ltd.", None));
+    assert_eq!(
+        (list.entries[1].names[0].text.as_str(), list.entries[1].kind),
+        ("Made Up Trading, Ltd.", None)
+    );
 }
 
 #[test]
 fn what_is_refused() {
     let error = |text: &str| List::read(text.as_bytes()).unwrap_err();
-    for text in ["", "a,b,c", "<html></html>", "{}", "{\"a\":[1,2]}", "<!DOCTYPE a><sdnList/>"] {
+    for text in [
+        "",
+        "a,b,c",
+        "<html></html>",
+        "{}",
+        "{\"a\":[1,2]}",
+        "<!DOCTYPE a><sdnList/>",
+    ] {
         assert_eq!(error(text), Error::UnknownFormat, "{text}");
     }
-    assert_eq!(error(&TREASURY.replace("<Record_Count>2", "<Record_Count>3")), Error::Incomplete(3, 2));
-    assert_eq!(error(&TREASURY_LONG.replace("ProfileID=\"36\"", "ProfileID=\"37\"")).code(), "incomplete");
+    assert_eq!(
+        error(&TREASURY.replace("<Record_Count>2", "<Record_Count>3")),
+        Error::Incomplete(3, 2)
+    );
+    assert_eq!(
+        error(&TREASURY_LONG.replace("ProfileID=\"36\"", "ProfileID=\"37\"")).code(),
+        "incomplete"
+    );
     assert_eq!(error("<Designations></Designations>").code(), "incomplete");
-    assert_eq!(error(&UNION.replace("</sanctionEntity>", "")).code(), "damaged");
-    assert_eq!(error(&UNION.replace("Made up.", "&evil;")).code(), "damaged");
-    assert_eq!(List::read(b"<sdnList>\xff</sdnList>"), Err(Error::Damaged(9)));
-    assert_eq!(List::read(&vec![b' '; 600_000_001]), Err(Error::TooLarge("file")));
+    assert_eq!(
+        error(&UNION.replace("</sanctionEntity>", "")).code(),
+        "damaged"
+    );
+    assert_eq!(
+        error(&UNION.replace("Made up.", "&evil;")).code(),
+        "damaged"
+    );
+    assert_eq!(
+        List::read(b"<sdnList>\xff</sdnList>"),
+        Err(Error::Damaged(9))
+    );
+    assert_eq!(
+        List::read(&vec![b' '; 600_000_001]),
+        Err(Error::TooLarge("file"))
+    );
 }
 
 #[test]
 fn a_new_kind_of_thing_is_told() {
     let list = List::read(TREASURY.replace("Individual", "Robot").as_bytes()).unwrap();
-    assert_eq!((list.entries[0].kind, list.unknown), (None, vec!["Robot".to_owned()]));
+    assert_eq!(
+        (list.entries[0].kind, list.unknown),
+        (None, vec!["Robot".to_owned()])
+    );
 }

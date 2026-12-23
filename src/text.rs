@@ -86,12 +86,34 @@ fn unseen(c: char) -> bool {
 
 /// Stands within a word without parting it: O'Neill, Sana'a.
 fn within(c: char) -> bool {
-    matches!(c, '\'' | '’' | '‘' | '`' | '´' | 'ʼ' | 'ʻ' | 'ʿ' | 'ʾ' | '′' | '"' | '״' | '׳' | '“' | '”')
+    matches!(
+        c,
+        '\'' | '’'
+            | '‘'
+            | '`'
+            | '´'
+            | 'ʼ'
+            | 'ʻ'
+            | 'ʿ'
+            | 'ʾ'
+            | '′'
+            | '"'
+            | '״'
+            | '׳'
+            | '“'
+            | '”'
+    )
 }
 
 /// The words of a name.
 pub(crate) fn words(name: &str) -> Vec<Word> {
-    apart(name, MAX_WORDS)
+    let mut words = apart(name, MAX_WORDS);
+    if name.contains('(') {
+        // Daedong Credit Bank (DCB): the same once more.
+        let firsts: String = words.iter().filter_map(|w| w.text.chars().next()).collect();
+        words.retain(|w| w.han.is_some() || w.text.len() < 3 || !firsts.contains(&w.text));
+    }
+    words
 }
 
 /// The words of a whole text.
@@ -114,9 +136,17 @@ fn apart(name: &str, most: usize) -> Vec<Word> {
         let kind = script(c);
         if matches!(kind, Script::Han | Script::Hangul) {
             finish(&mut run, &mut found, &mut dotted, false);
-            let text = if kind == Script::Hangul { korean(c) } else { small(c) };
+            let text = if kind == Script::Hangul {
+                korean(c)
+            } else {
+                small(c)
+            };
             if !text.is_empty() {
-                found.push(Word { text, bare: false, han: (kind == Script::Han).then_some(c) });
+                found.push(Word {
+                    text,
+                    bare: false,
+                    han: (kind == Script::Han).then_some(c),
+                });
             }
         } else if c.is_alphanumeric() {
             run.push(c);
@@ -125,7 +155,8 @@ fn apart(name: &str, most: usize) -> Vec<Word> {
             let single = run.len() == 1;
             finish(&mut run, &mut found, &mut dotted, single);
         } else {
-            let more = c == '&' && letters.peek().is_some_and(|n| !n.is_whitespace()) && !run.is_empty();
+            let more =
+                c == '&' && letters.peek().is_some_and(|n| !n.is_whitespace()) && !run.is_empty();
             if !more {
                 finish(&mut run, &mut found, &mut dotted, false);
             }
@@ -149,9 +180,14 @@ fn finish(run: &mut Vec<char>, found: &mut Vec<Word>, dotted: &mut bool, single:
     // One word in two scripts: somebody put in letters that only look like those of the other. It is in the script of
     // the letters that look like none.
     let mixed = latin && alike;
-    let own = mixed && run.iter().any(|&c| script(c) == Script::Alike && looks_like(c).is_none());
+    let own = mixed
+        && run
+            .iter()
+            .any(|&c| script(c) == Script::Alike && looks_like(c).is_none());
     // Letters that Arabic does not have: there the four s and z of Arabic are read as such.
-    let persian = run.iter().any(|&c| matches!(c, 'ی' | 'ک' | 'گ' | 'پ' | 'چ' | 'ژ'));
+    let persian = run
+        .iter()
+        .any(|&c| matches!(c, 'ی' | 'ک' | 'گ' | 'پ' | 'چ' | 'ژ'));
     let mut text = String::with_capacity(run.len() + 4);
     for (i, &c) in run.iter().enumerate() {
         match (looks_like(c), stands_for(c)) {
@@ -172,13 +208,23 @@ fn finish(run: &mut Vec<char>, found: &mut Vec<Word>, dotted: &mut bool, single:
     let article = matches!(run.as_slice(), ['ا' | 'أ', 'ل', third, _, _, ..] if *third != 'ل');
     run.clear();
     if let (true, Some(rest)) = (article, text.strip_prefix("al")) {
-        found.push(Word { text: "al".to_owned(), bare, han: None });
+        found.push(Word {
+            text: "al".to_owned(),
+            bare,
+            han: None,
+        });
         text = rest.to_owned();
     }
     if !text.is_empty() {
         match found.last_mut() {
-            Some(last) if *dotted && one && !last.bare && last.han.is_none() => last.text.push_str(&text),
-            _ => found.push(Word { text, bare, han: None }),
+            Some(last) if *dotted && one && !last.bare && last.han.is_none() => {
+                last.text.push_str(&text)
+            }
+            _ => found.push(Word {
+                text,
+                bare,
+                han: None,
+            }),
         }
     }
     *dotted = single && one;
@@ -186,13 +232,26 @@ fn finish(run: &mut Vec<char>, found: &mut Vec<Word>, dotted: &mut bool, single:
 
 /// A Korean syllable as names are written in passports and on lists: Pak, Chon, Yong.
 fn korean(c: char) -> String {
-    const FIRST: [&str; 19] = ["k", "k", "n", "t", "t", "r", "m", "p", "p", "s", "s", "", "j", "j", "ch", "k", "t", "p", "h"];
-    const VOWEL: [&str; 21] = ["a", "ae", "ya", "yae", "o", "e", "yo", "ye", "o", "wa", "wae", "oe", "yo", "u", "wo", "we", "wi", "yu", "u", "ui", "i"];
-    const LAST: [&str; 28] =
-        ["", "k", "k", "k", "n", "n", "n", "t", "l", "k", "m", "l", "l", "l", "p", "l", "m", "p", "p", "t", "t", "ng", "t", "t", "k", "t", "p", "t"];
+    const FIRST: [&str; 19] = [
+        "k", "k", "n", "t", "t", "r", "m", "p", "p", "s", "s", "", "j", "j", "ch", "k", "t", "p",
+        "h",
+    ];
+    const VOWEL: [&str; 21] = [
+        "a", "ae", "ya", "yae", "o", "e", "yo", "ye", "o", "wa", "wae", "oe", "yo", "u", "wo",
+        "we", "wi", "yu", "u", "ui", "i",
+    ];
+    const LAST: [&str; 28] = [
+        "", "k", "k", "k", "n", "n", "n", "t", "l", "k", "m", "l", "l", "l", "p", "l", "m", "p",
+        "p", "t", "t", "ng", "t", "t", "k", "t", "p", "t",
+    ];
     let at = (c as usize).saturating_sub(0xac00);
     let of = |table: &[&'static str], i: usize| table.get(i).copied().unwrap_or("");
-    [of(&FIRST, at / 588), of(&VOWEL, at % 588 / 28), of(&LAST, at % 28)].concat()
+    [
+        of(&FIRST, at / 588),
+        of(&VOWEL, at % 588 / 28),
+        of(&LAST, at % 28),
+    ]
+    .concat()
 }
 
 fn small(c: char) -> String {
@@ -203,7 +262,11 @@ fn small(c: char) -> String {
         'ь' | 'Ь' | 'ъ' | 'Ъ' => String::new(),
         'ا' | 'أ' | 'آ' | 'ٱ' => "a".to_owned(),
         'إ' => "i".to_owned(),
-        _ => any_ascii::any_ascii_char(c).chars().filter(char::is_ascii_alphanumeric).map(|c| c.to_ascii_lowercase()).collect(),
+        _ => any_ascii::any_ascii_char(c)
+            .chars()
+            .filter(char::is_ascii_alphanumeric)
+            .map(|c| c.to_ascii_lowercase())
+            .collect(),
     }
 }
 
@@ -211,13 +274,21 @@ fn small(c: char) -> String {
 mod tests {
     #[test]
     fn scripts_become_latin() {
-        let of = |name: &str| super::words(name).into_iter().map(|w| w.text).collect::<Vec<_>>().join(" ");
+        let of = |name: &str| {
+            super::words(name)
+                .into_iter()
+                .map(|w| w.text)
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
         assert_eq!(of("عبد الستار"), "bd al star");
         assert_eq!(of("الطاھر الله"), "al tahr allh");
         assert_eq!(of("박천산"), "pak chon san");
         assert_eq!(of("رضا رضی"), "rda rzy");
         assert_eq!(of("בנימין נתניהו"), "bnymyn ntnyhw");
         assert_eq!(of("هيئة تحرير الشام"), "hyih thryr al sham");
+        assert_eq!(of("Daedong Credit Bank (DCB)"), "daedong credit bank");
+        assert_eq!(of("(DCB)"), "dcb");
         assert_eq!(of("Co.Ltd S.A. AT&T"), "co ltd sa att");
     }
 }

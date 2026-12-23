@@ -7,9 +7,20 @@ use crate::error::Error;
 pub(super) fn read(text: &str, root: &xml::Node) -> Result<List, Error> {
     let mut making = Making::new(Source::EuropeanUnion, iso(root.get("generationDate")));
     xml::records(text, &["sanctionEntity"], |node| {
-        let id = [node.get("euReferenceNumber"), node.get("logicalId")].into_iter().find(|s| !s.is_empty()).unwrap_or("");
-        let mut entry = Entry { id: id.to_owned(), since: iso(node.get("designationDate")), ..Entry::default() };
-        entry.kind = match node.all("subjectType").first().map_or("", |s| s.get("code")) {
+        let id = [node.get("euReferenceNumber"), node.get("logicalId")]
+            .into_iter()
+            .find(|s| !s.is_empty())
+            .unwrap_or("");
+        let mut entry = Entry {
+            id: id.to_owned(),
+            since: iso(node.get("designationDate")),
+            ..Entry::default()
+        };
+        entry.kind = match node
+            .all("subjectType")
+            .first()
+            .map_or("", |s| s.get("code"))
+        {
             "person" => Some(Kind::Person),
             "enterprise" => Some(Kind::Organisation),
             other => {
@@ -25,7 +36,12 @@ pub(super) fn read(text: &str, root: &xml::Node) -> Result<List, Error> {
             entry.program(&format!("{} {}", r.get("programme"), r.get("numberTitle")));
         }
         for b in node.all("birthdate") {
-            let made = match (b.get("birthdate"), b.get("year"), b.get("yearRangeFrom"), b.get("yearRangeTo")) {
+            let made = match (
+                b.get("birthdate"),
+                b.get("year"),
+                b.get("yearRangeFrom"),
+                b.get("yearRangeTo"),
+            ) {
                 (day, ..) if !day.is_empty() => birth(day),
                 (_, year, ..) if !year.is_empty() => match b.get("monthOfYear") {
                     "" => birth(year),
@@ -33,8 +49,15 @@ pub(super) fn read(text: &str, root: &xml::Node) -> Result<List, Error> {
                 },
                 (_, _, from, to) => birth(&format!("{from} to {to}")),
             };
-            entry.births.extend(made.map(|m| Birth { about: b.get("circa") == "true", ..m }));
-            let place: Vec<&str> = ["city", "place", "region", "countryDescription"].map(|f| b.get(f)).into_iter().filter(|p| *p != "UNKNOWN").collect();
+            entry.births.extend(made.map(|m| Birth {
+                about: b.get("circa") == "true",
+                ..m
+            }));
+            let place: Vec<&str> = ["city", "place", "region", "countryDescription"]
+                .map(|f| b.get(f))
+                .into_iter()
+                .filter(|p| *p != "UNKNOWN")
+                .collect();
             entry.remark("Born in", &super::join(&place, ", "));
         }
         for c in node.all("citizenship") {
@@ -44,7 +67,15 @@ pub(super) fn read(text: &str, root: &xml::Node) -> Result<List, Error> {
             entry.country(a.get("countryIso2Code"));
             let country = a.get("countryDescription");
             let country = if country == "UNKNOWN" { "" } else { country };
-            entry.address(&[a.get("street"), a.get("poBox"), a.get("place"), a.get("zipCode"), a.get("city"), a.get("region"), country]);
+            entry.address(&[
+                a.get("street"),
+                a.get("poBox"),
+                a.get("place"),
+                a.get("zipCode"),
+                a.get("city"),
+                a.get("region"),
+                country,
+            ]);
             for c in a.all("contactInfo") {
                 let kind = match c.get("key") {
                     "EMAIL" => IdKind::Email,
@@ -58,7 +89,8 @@ pub(super) fn read(text: &str, root: &xml::Node) -> Result<List, Error> {
         for i in node.all("identification") {
             let kind = match i.get("identificationTypeCode") {
                 "passport" => IdKind::Passport,
-                "id" | "ssn" | "unssn" | "residentperm" | "electionid" | "nationcert" | "birthcert" | "drivinglicence" => IdKind::National,
+                "id" | "ssn" | "unssn" | "residentperm" | "electionid" | "nationcert"
+                | "birthcert" | "drivinglicence" => IdKind::National,
                 "travelcardid" | "refugeecardid" => IdKind::Passport,
                 "fiscalcode" | "taxid" | "euvat" => IdKind::Tax,
                 "regnumber" | "tradelic" => IdKind::Company,
@@ -72,7 +104,9 @@ pub(super) fn read(text: &str, root: &xml::Node) -> Result<List, Error> {
             entry.remark("UN reference", node.get("unitedNationId"));
         }
         entry.remark("", node.get("designationDetails"));
-        node.all("remark").iter().for_each(|r| entry.remark("", r.text()));
+        node.all("remark")
+            .iter()
+            .for_each(|r| entry.remark("", r.text()));
         making.add(entry)
     })?;
     making.done()

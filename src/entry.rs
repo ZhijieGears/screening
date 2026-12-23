@@ -142,7 +142,11 @@ pub enum IdKind {
 impl Birth {
     /// On this day.
     pub fn day(day: Date) -> Self {
-        Self { from: day, to: day, about: false }
+        Self {
+            from: day,
+            to: day,
+            about: false,
+        }
     }
 
     /// In this year; `None` for one that is none.
@@ -155,18 +159,29 @@ impl Birth {
         if !(1..=9999).contains(&from) || from > to {
             return None;
         }
-        Some(Self { from: Date::new(from, 1, 1).ok()?, to: Date::new(to, 12, 31).ok()?, about: false })
+        Some(Self {
+            from: Date::new(from, 1, 1).ok()?,
+            to: Date::new(to, 12, 31).ok()?,
+            about: false,
+        })
     }
 
     /// In this month.
     pub fn month(year: i16, month: i8) -> Option<Self> {
         let from = Date::new(year, month, 1).ok()?;
-        Some(Self { from, to: from.last_of_month(), about: false })
+        Some(Self {
+            from,
+            to: from.last_of_month(),
+            about: false,
+        })
     }
 
     /// How many days lie between the two at least: 0 if they may be the same.
     pub(crate) fn apart(&self, other: &Self) -> i64 {
-        let gap = |a: Date, b: Date| a.until((jiff::Unit::Day, b)).map_or(i64::MAX, |s| i64::from(s.get_days()));
+        let gap = |a: Date, b: Date| {
+            a.until((jiff::Unit::Day, b))
+                .map_or(i64::MAX, |s| i64::from(s.get_days()))
+        };
         if self.to < other.from {
             gap(self.to, other.from)
         } else if other.to < self.from {
@@ -180,6 +195,10 @@ impl Birth {
 impl Name {
     /// A name used now and good to go by.
     pub fn new(text: impl Into<String>) -> Self {
-        Self { text: text.into(), weak: false, former: false }
+        Self {
+            text: text.into(),
+            weak: false,
+            former: false,
+        }
     }
 }

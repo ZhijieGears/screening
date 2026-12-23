@@ -25,14 +25,21 @@ impl Node {
     }
 
     pub fn get(&self, name: &str) -> &str {
-        self.attributes.iter().find(|(n, _)| n == name).map_or("", |(_, v)| v.trim())
+        self.attributes
+            .iter()
+            .find(|(n, _)| n == name)
+            .map_or("", |(_, v)| v.trim())
     }
 
     /// All elements at the end of a path of names: `idList/id`.
     pub fn all<'a>(&'a self, path: &str) -> Vec<&'a Node> {
         let mut found = vec![self];
         for name in path.split('/') {
-            found = found.into_iter().flat_map(|n| n.inside.iter()).filter(|n| n.name == name).collect();
+            found = found
+                .into_iter()
+                .flat_map(|n| n.inside.iter())
+                .filter(|n| n.name == name)
+                .collect();
         }
         found
     }
@@ -40,16 +47,26 @@ impl Node {
     /// The text at the end of a path; empty if there is none.
     pub fn said(&self, path: &str) -> &str {
         let mut names = path.split('/');
-        names.try_fold(self, |node, name| node.inside.iter().find(|n| n.name == name)).map_or("", Node::text)
+        names
+            .try_fold(self, |node, name| {
+                node.inside.iter().find(|n| n.name == name)
+            })
+            .map_or("", Node::text)
     }
 }
 
 fn open(tag: &BytesStart<'_>, at: usize) -> Result<Node, Error> {
-    let mut node = Node { name: tag.local_name().as_ref().to_owned(), ..Node::default() };
+    let mut node = Node {
+        name: tag.local_name().as_ref().to_owned(),
+        ..Node::default()
+    };
     for one in tag.attributes() {
         let one = one.map_err(|_| Error::Damaged(at))?;
-        let value = one.normalized_value(XmlVersion::Implicit1_0).map_err(|_| Error::Damaged(at))?;
-        node.attributes.push((one.key.local_name().as_ref().to_owned(), value.into_owned()));
+        let value = one
+            .normalized_value(XmlVersion::Implicit1_0)
+            .map_err(|_| Error::Damaged(at))?;
+        node.attributes
+            .push((one.key.local_name().as_ref().to_owned(), value.into_owned()));
     }
     Ok(node)
 }
@@ -68,7 +85,11 @@ pub(crate) fn root(text: &str) -> Option<Node> {
 }
 
 /// Gives every element with one of these names, whole, as it ends.
-pub(crate) fn records(text: &str, wanted: &[&str], mut each: impl FnMut(&Node) -> Result<(), Error>) -> Result<(), Error> {
+pub(crate) fn records(
+    text: &str,
+    wanted: &[&str],
+    mut each: impl FnMut(&Node) -> Result<(), Error>,
+) -> Result<(), Error> {
     let mut reader = Reader::from_str(text);
     // Elements that are open: those outside of a record only by number.
     let mut outside = 0usize;
@@ -97,11 +118,14 @@ pub(crate) fn records(text: &str, wanted: &[&str], mut each: impl FnMut(&Node) -
                     ends = empty;
                 }
             }
-            Event::End(_) if stack.is_empty() => outside = outside.checked_sub(1).ok_or(Error::Damaged(at))?,
+            Event::End(_) if stack.is_empty() => {
+                outside = outside.checked_sub(1).ok_or(Error::Damaged(at))?
+            }
             Event::End(_) => ends = true,
             Event::Text(ref part) => {
                 if let Some(open) = stack.last_mut() {
-                    open.text.push_str(&part.xml_content(XmlVersion::Implicit1_0));
+                    open.text
+                        .push_str(&part.xml_content(XmlVersion::Implicit1_0));
                 }
             }
             Event::CData(ref part) => {

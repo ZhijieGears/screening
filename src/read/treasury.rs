@@ -13,7 +13,10 @@ pub(super) fn read(text: &str) -> Result<List, Error> {
             said = node.said("Record_Count").parse::<usize>().ok();
             return Ok(());
         }
-        let mut entry = Entry { id: node.said("uid").to_owned(), ..Entry::default() };
+        let mut entry = Entry {
+            id: node.said("uid").to_owned(),
+            ..Entry::default()
+        };
         entry.kind = match node.said("sdnType") {
             "Individual" => Some(Kind::Person),
             "Entity" => Some(Kind::Organisation),
@@ -24,10 +27,18 @@ pub(super) fn read(text: &str) -> Result<List, Error> {
                 None
             }
         };
-        entry.name(&join(&[node.said("firstName"), node.said("lastName")], " "), false, false);
+        entry.name(
+            &join(&[node.said("firstName"), node.said("lastName")], " "),
+            false,
+            false,
+        );
         for aka in node.all("akaList/aka") {
             let name = join(&[aka.said("firstName"), aka.said("lastName")], " ");
-            entry.name(&name, aka.said("category") == "weak", aka.said("type") == "f.k.a.");
+            entry.name(
+                &name,
+                aka.said("category") == "weak",
+                aka.said("type") == "f.k.a.",
+            );
         }
         for one in node.all("programList/program") {
             entry.program(one.text());
@@ -36,7 +47,9 @@ pub(super) fn read(text: &str) -> Result<List, Error> {
             entry.born(item.said("dateOfBirth"));
         }
         for path in ["nationalityList/nationality", "citizenshipList/citizenship"] {
-            node.all(path).iter().for_each(|n| entry.country(n.said("country")));
+            node.all(path)
+                .iter()
+                .for_each(|n| entry.country(n.said("country")));
         }
         for id in node.all("idList/id") {
             let (called, value) = (id.said("idType"), id.said("idNumber"));
@@ -47,7 +60,15 @@ pub(super) fn read(text: &str) -> Result<List, Error> {
         }
         for a in node.all("addressList/address") {
             entry.country(a.said("country"));
-            let fields = ["address1", "address2", "address3", "city", "stateOrProvince", "postalCode", "country"];
+            let fields = [
+                "address1",
+                "address2",
+                "address3",
+                "city",
+                "stateOrProvince",
+                "postalCode",
+                "country",
+            ];
             entry.address(&fields.map(|f| a.said(f)));
         }
         for vessel in node.all("vesselInfo") {
@@ -64,7 +85,9 @@ pub(super) fn read(text: &str) -> Result<List, Error> {
         making.add(entry)
     })?;
     match said {
-        Some(said) if said != making.list.entries.len() => Err(Error::Incomplete(said, making.list.entries.len())),
+        Some(said) if said != making.list.entries.len() => {
+            Err(Error::Incomplete(said, making.list.entries.len()))
+        }
         _ => making.done(),
     }
 }
